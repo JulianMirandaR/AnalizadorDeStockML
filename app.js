@@ -3198,6 +3198,12 @@ btnDownloadRestock.addEventListener('click', () => {
         catch (e) { Swal.fire('Atención', 'No se pudieron guardar los competidores en este navegador. Exportalos a Excel para no perderlos.', 'warning'); }
     }
     const compsOf = (sku) => store[sku] || [];
+
+    // Producto de catálogo de ML de cada SKU (se guarda apenas la API lo informa, aunque el 403 impida
+    // traer los vendedores): sirve para abrir directo la página del producto y cargar los competidores a mano.
+    const CATALOGOS_KEY = 'competenciaML.catalogos.v1';
+    let catalogos = (() => { try { return JSON.parse(localStorage.getItem(CATALOGOS_KEY)) || {}; } catch (e) { return {}; } })();
+    function guardarCatalogos() { try { localStorage.setItem(CATALOGOS_KEY, JSON.stringify(catalogos)); } catch (e) { /* sin almacenamiento */ } }
     function upsertComp(sku, comp) {
         const list = store[sku] || (store[sku] = []);
         const same = list.find(c => (comp.mla && c.mla === comp.mla) || (!comp.mla && c.url === comp.url));
@@ -3738,7 +3744,8 @@ btnDownloadRestock.addEventListener('click', () => {
         const mas = ocultos > 0
             ? `<button class="comp-more" data-act="more" data-sku="${esc(it.sku)}">+${ocultos} más</button>`
             : (abierto && orden.length > MAX_CHIPS ? `<button class="comp-more" data-act="more" data-sku="${esc(it.sku)}">ver menos</button>` : '');
-        return `${chips}${mas}<button class="comp-add" data-act="add" data-sku="${esc(it.sku)}"><i class="fa-solid fa-plus"></i> Competidor</button>`;
+        return `${chips}${mas}<button class="comp-add" data-act="add" data-sku="${esc(it.sku)}"><i class="fa-solid fa-plus"></i> Competidor</button>` +
+            `<button class="comp-add" data-act="buscar" data-sku="${esc(it.sku)}" title="Abre este producto en Mercado Libre para copiar los links de los competidores"><i class="fa-solid fa-magnifying-glass"></i> Buscar</button>`;
     }
 
     function render() {
@@ -3855,6 +3862,7 @@ btnDownloadRestock.addEventListener('click', () => {
         const comp = (store[sku] || []).find(c => c.id === btn.dataset.id);
         if (act === 'copy') { copySku(sku, btn); return; }
         if (act === 'add') editarComp(sku, null);
+        else if (act === 'buscar') revisarSku(sku, null);
         else if (act === 'more') { expandidos.has(sku) ? expandidos.delete(sku) : expandidos.add(sku); render(); }
         else if (act === 'edit' && comp) editarComp(sku, comp);
         else if (act === 'del' && comp) {
@@ -3949,6 +3957,88 @@ btnDownloadRestock.addEventListener('click', () => {
             });
         }
         else Swal.fire('No se pudo conectar', e.data.mensaje || '', 'error');
+    });
+
+    // ---------- carga guiada, de a un SKU ----------
+    // ML no deja traer los vendedores por API ni leer su web desde el servidor (pide verificación),
+    // así que se abre el producto en el navegador del usuario, se pegan los links y quedan guardados.
+    function urlBusquedaMl(it) {
+        const cat = catalogos[it.sku];
+        if (cat) return 'https://www.mercadolibre.com.ar/p/' + cat;
+        const q = String(it.title || it.desc || it.sku).normalize('NFD').replace(/[̀-ͯ]/g, '')
+            .replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase();
+        return 'https://listado.mercadolibre.com.ar/' + q;
+    }
+    // Cada línea: link o MLA, y opcionalmente el precio y el vendedor.  Ej: https://... 98000 Gomería Pérez
+    function parsearLineas(texto) {
+        const out = [];
+        String(texto || '').split(/\r?\n/).forEach(l => {
+            const partes = l.trim().split(/\s+/);
+            const ref = parseRef(partes[0]);
+            if (!ref) return;
+            const resto = partes.slice(1);
+            const precio = resto.length ? toNum(resto[0]) : null;
+            const vendedor = (precio != null ? resto.slice(1) : resto).join(' ');
+            out.push({ ...ref, precio: precio > 0 ? precio : null, vendedor });
+        });
+        return out;
+    }
+    // Devuelve 'guardado' | 'saltar' | 'cancelar'
+    async function revisarSku(sku, progreso) {
+        const it = items.find(x => x.sku === sku);
+        if (!it) return 'saltar';
+        const url = urlBusquedaMl(it);
+        const abrir = () => window.open(url, 'ml-competencia');
+        if (!progreso) abrir();   // desde el botón de la fila: es un clic del usuario, abre directo
+        const { value, dismiss } = await Swal.fire({
+            title: progreso ? `SKU ${progreso.n} de ${progreso.total}` : 'Cargar competidores',
+            width: 680,
+            html: `<div class="comp-form">
+                <div class="comp-form-prod"><b>${esc(it.sku)}</b> · ${esc(it.desc)}<br>Nuestro precio: <b>${fmt$(it.precio)}</b></div>
+                <p style="margin:.4rem 0;"><a href="${esc(url)}" target="_blank" rel="noopener noreferrer" id="cf-abrir">
+                    <i class="fa-solid fa-arrow-up-right-from-square"></i> ${catalogos[it.sku] ? 'Abrir el producto en Mercado Libre' : 'Buscar en Mercado Libre (este SKU no tiene catálogo guardado)'}</a></p>
+                <label>Pegá un competidor por línea: <i>link</i> y, si querés, <i>precio</i> y <i>vendedor</i></label>
+                <textarea id="cf-lineas" class="swal2-textarea" rows="6" style="font-size:.8rem;" placeholder="https://articulo.mercadolibre.com.ar/MLA-123456789 98000 Gomería Pérez&#10;MLA987654321 101500"></textarea>
+                ${compsOf(it.sku).length ? `<small>Ya tiene ${compsOf(it.sku).length} guardado(s); los nuevos se suman.</small>` : ''}
+            </div>`,
+            showCancelButton: true, showDenyButton: !!progreso,
+            confirmButtonText: progreso ? 'Guardar y siguiente' : 'Guardar',
+            denyButtonText: 'Saltar',
+            cancelButtonText: progreso ? 'Terminar' : 'Cancelar',
+            confirmButtonColor: '#3b82f6',
+            didOpen: () => {
+                const a = document.getElementById('cf-abrir');
+                // con la cola: se abre solo en el primer intento; si el navegador lo bloquea queda el link
+                if (progreso) { try { abrir(); } catch (e) { /* queda el link */ } }
+                const t = document.getElementById('cf-lineas'); if (t) t.focus();
+                void a;
+            },
+            preConfirm: () => {
+                const lista = parsearLineas(document.getElementById('cf-lineas').value);
+                if (!lista.length) { Swal.showValidationMessage('Pegá al menos un link o MLA (usá Saltar si no hay)'); return false; }
+                return lista;
+            }
+        });
+        if (value) {
+            value.forEach(c => upsertComp(sku, { ...c, fecha: hoy() }));
+            saveStore();
+            render();
+            return 'guardado';
+        }
+        return dismiss === Swal.DismissReason.cancel ? 'cancelar' : 'saltar';
+    }
+    $('btn-comp-uno-por-uno').addEventListener('click', async () => {
+        if (!items.length) { Swal.fire('Primero cargá los Excel', 'Subí las publicaciones y el stock para ver los SKU.', 'info'); return; }
+        const pendientes = items.filter(it => (!chkSoloStock.checked || it.stock > 0) && !it.sinSku && !compsOf(it.sku).length)
+            .sort((a, b) => (b.ventas || 0) - (a.ventas || 0) || b.stock - a.stock);
+        if (!pendientes.length) { Swal.fire('Todo cargado', 'Todos los SKU ya tienen al menos un competidor guardado.', 'success'); return; }
+        let hechos = 0;
+        for (let i = 0; i < pendientes.length; i++) {
+            const r = await revisarSku(pendientes[i].sku, { n: i + 1, total: pendientes.length });
+            if (r === 'cancelar') break;
+            if (r === 'guardado') hechos++;
+        }
+        Swal.fire({ toast: true, position: 'top-end', timer: 4000, showConfirmButton: false, icon: 'success', title: `Se cargaron competidores de ${hechos} SKU` });
     });
 
     const TAMANO_LOTE = 10;
@@ -4054,7 +4144,8 @@ btnDownloadRestock.addEventListener('click', () => {
                     title: 'Mercado Libre bloqueó la búsqueda automática', icon: 'warning', width: 640, confirmButtonColor: '#3b82f6',
                     html: `<div style="text-align:left; font-size:.92rem;">ML ya no deja que nuestra app consulte qué otros vendedores hay en cada catálogo ` +
                         `(responde <b>403 UNAUTHORIZED</b>). No es un error del sistema: es una restricción de Mercado Libre.<br><br>` +
-                        `Mientras tanto podés cargar los competidores a mano con <b>+ Competidor</b> o con <b>Importar competidores</b> (Excel). ` +
+                        `Usá <b>Cargar uno por uno</b>: se abre cada producto en Mercado Libre, pegás los links de los competidores y quedan guardados para las próximas veces. ` +
+                        `También podés usar <b>+ Competidor</b> o <b>Importar competidores</b> (Excel). ` +
                         `La comparación, los colores, el margen y lo que recibimos siguen funcionando igual.</div>`
                 });
                 return;
@@ -4120,6 +4211,9 @@ btnDownloadRestock.addEventListener('click', () => {
         lote.forEach(it => {
             const r = res[it.sku];
             if (!r) return;
+            if (r.catalogo && r.catalogo.length) { catalogos[it.sku] = r.catalogo[0]; guardarCatalogos(); }
+            // Con ML bloqueado (403) no vino ninguna lista: no se pisan los competidores que ya había guardados
+            if (r.motivo === 'error_403') { resumen.motivos.error_403 = (resumen.motivos.error_403 || 0) + 1; return; }
             const manuales = (store[it.sku] || []).filter(c => !c.auto);
             // Actualiza precio de los cargados a mano
             const anotar = (tipo, c, antes, ahora) => resumen.cambios.push({

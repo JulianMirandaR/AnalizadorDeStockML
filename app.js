@@ -3291,6 +3291,8 @@ btnDownloadRestock.addEventListener('click', () => {
     }
     // Detecta el formato: con columna SKU es la cuenta principal; sin SKU, la secundaria.
     function parsePublicacionesAuto(rows) {
+        // Si ya está elegida la cuenta secundaria, el Excel se carga ahí aunque traiga columna SKU
+        if (cuenta === 'secundaria') return { cuenta: 'secundaria', datos: parsePublicacionesSinSku(rows) };
         if (findHeader(rows, ['ITEM_ID', 'SKU', 'PRICE']) !== -1) return { cuenta: 'principal', datos: parsePublicaciones(rows) };
         return { cuenta: 'secundaria', datos: parsePublicacionesSinSku(rows) };
     }

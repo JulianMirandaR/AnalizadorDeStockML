@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "Competencia ML para el Analizador de Stock",
+  "version": "1.0.0",
+  "description": "Lee en tu navegador los vendedores y precios de cada producto de Mercado Libre y se los pasa al Analizador de Stock.",
+  "permissions": ["scripting", "tabs"],
+  "host_permissions": ["https://www.mercadolibre.com.ar/*"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://analizador-stock-ml.vercel.app/*", "http://localhost/*", "http://127.0.0.1/*"],
+      "js": ["content.js"],
+      "run_at": "document_start"
+    }
+  ]
+}

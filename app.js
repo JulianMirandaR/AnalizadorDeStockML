@@ -3511,7 +3511,7 @@ btnDownloadRestock.addEventListener('click', () => {
             render();
             pintarCambios();
             resultsPanel.classList.remove('hidden');
-            if (mlConectado && items.length && tocaActualizar() && !bloqueoReciente()) buscarCompetidoresMl({ automatica: true });
+            if (mlConectado && items.length && tocaActualizar() && (hayExtension() || !bloqueoReciente())) buscarCompetidoresMl({ automatica: true });
         } else {
             items = [];
             resultsPanel.classList.add('hidden');
@@ -4041,6 +4041,59 @@ btnDownloadRestock.addEventListener('click', () => {
         Swal.fire({ toast: true, position: 'top-end', timer: 4000, showConfirmButton: false, icon: 'success', title: `Se cargaron competidores de ${hechos} SKU` });
     });
 
+    // ---------- lectura de vendedores con la extensión de Chrome (carpeta /extension) ----------
+    const hayExtension = () => document.documentElement.dataset.mlcomp === '1';
+    function leerConExtension(catalogosPedidos, alAvanzar) {
+        return new Promise((resolve) => {
+            const id = 'x' + Date.now();
+            const datos = {};
+            let terminado = false;
+            let timer = null;
+            const on = (e) => {
+                if (e.source !== window || !e.data || e.data.tipo !== 'mlcomp-resp' || e.data.id !== id) return;
+                const m = e.data;
+                if (m.datos) { Object.assign(datos, m.datos); if (alAvanzar) alAvanzar(m.hechos, m.total); }
+                if (m.fin) fin(m.error || null);
+                else if (m.desconectado) fin('se cortó la conexión con la extensión');
+            };
+            const fin = (error) => {
+                if (terminado) return;
+                terminado = true;
+                window.removeEventListener('message', on);
+                clearTimeout(timer);
+                resolve({ datos, error });
+            };
+            timer = setTimeout(() => fin('tardó demasiado'), 40 * 60000);
+            window.addEventListener('message', on);
+            window.postMessage({ tipo: 'mlcomp-pedir', id, catalogos: catalogosPedidos }, location.origin);
+        });
+    }
+    // Publicaciones nuestras (ambas cuentas): no cuentan como competencia
+    const esPropia = (o, it) => o.sellerId === '1159238698' || /NEUMATICOS NUEVOS|MARGARIA/i.test(o.vendedor || '') || it.mlas.includes(o.mla);
+    async function escanearConExtension(lista, resumen) {
+        const conCat = lista.filter(it => catalogos[it.sku]);
+        const cats = [...new Set(conCat.map(it => catalogos[it.sku]))];
+        if (!cats.length) return null;
+        mlProgTxt.textContent = `Leyendo vendedores en Mercado Libre... 0 de ${cats.length} productos`;
+        const r = await leerConExtension(cats, (h, t) => {
+            mlProgTxt.textContent = `Leyendo vendedores en Mercado Libre... ${h} de ${t} productos`;
+            mlProgFill.style.width = `${Math.round(h / t * 100)}%`;
+        });
+        const resultados = {};
+        conCat.forEach(it => {
+            const d = r.datos[catalogos[it.sku]];
+            if (!d || !d.ofertas) return;   // sin lectura: no se toca lo que ya había
+            const comps = d.ofertas.filter(o => !esPropia(o, it))
+                .map(o => ({ mla: o.mla, precio: o.precio, vendedor: o.vendedor, full: o.full }))
+                .sort((a, b) => a.precio - b.precio);
+            resultados[it.sku] = { catalogo: [catalogos[it.sku]], competidores: comps, ...(comps.length ? {} : { motivo: 'sin_competidores' }) };
+        });
+        aplicarResultadosMl(conCat, { resultados, seguidos: {} }, resumen);
+        saveStore();
+        render();
+        return r.error;
+    }
+
     const TAMANO_LOTE = 10;
     // Última actualización de precios y lo que cambió en ella
     // (una por cuenta: cada cuenta tiene sus propios SKU)
@@ -4117,14 +4170,25 @@ btnDownloadRestock.addEventListener('click', () => {
             saveStore();
             render();
         }
+        // ML no deja traer los vendedores por API (403): si está instalada la extensión de Chrome, los lee
+        // desde el navegador (con la sesión del usuario) en la página pública de cada producto de catálogo.
+        let errorExtension = null;
+        if (!abortado && hayExtension()) errorExtension = await escanearConExtension(lista, resumen);
         mlBuscando = false;
         mlProg.hidden = true;
         construir();   // recalcula con los costos reales de ML recién traídos
         render();
         consultarEstadoMl();
         if (abortado) { Swal.fire('Búsqueda interrumpida', abortado, 'warning'); return; }
+        if (errorExtension === 'verificacion') {
+            Swal.fire({ title: 'Mercado Libre pidió una verificación', icon: 'warning', confirmButtonColor: '#3b82f6',
+                html: 'Abrí <b>mercadolibre.com.ar</b> en otra pestaña, resolvé la verificación que te muestre y volvé a tocar <b>Buscar competidores en ML</b>. Lo que ya se leyó quedó guardado.' });
+        } else if (errorExtension) {
+            Swal.fire({ title: 'La extensión no pudo terminar', icon: 'warning', confirmButtonColor: '#3b82f6',
+                html: `Motivo: ${esc(errorExtension)}.<br>Recargá esta página y la extensión (chrome://extensions) y probá de nuevo.` });
+        }
         const consultadosMl = Object.values(resumen.motivos).reduce((a, b) => a + b, 0);
-        const bloqueadoMl = !resumen.conComp && consultadosMl > 0 && (resumen.motivos.error_403 || 0) >= consultadosMl * 0.8;
+        const bloqueadoMl = !resumen.conComp && consultadosMl > 0 && (resumen.motivos.error_403 || 0) > 0;
         if (bloqueadoMl) { try { localStorage.setItem(BLOQUEO_KEY, new Date().toISOString()); } catch (e) { /* sin almacenamiento */ } }
         // Con ML bloqueado no se pisa la última actualización (puede venir de una importación de competidores)
         if (resumen.errores < lista.length && !bloqueadoMl) {
@@ -4137,7 +4201,7 @@ btnDownloadRestock.addEventListener('click', () => {
         if (!resumen.conComp && lista.length - resumen.errores > 0) {
             const consultados = Object.values(resumen.motivos).reduce((a, b) => a + b, 0);
             // ML bloquea la lista de vendedores del catálogo (403 desde nov-2026)
-            if (consultados && (resumen.motivos.error_403 || 0) >= consultados * 0.8) {
+            if (consultados && (resumen.motivos.error_403 || 0) > 0) {
                 mlBloqueado = true;
                 pintarBloqueoMl();
                 if (!automatica) Swal.fire({
@@ -4234,7 +4298,7 @@ btnDownloadRestock.addEventListener('click', () => {
                     c.precio = s.precio;
                     if (!c.vendedor && s.vendedor) c.vendedor = s.vendedor;
                     resumen.actualizados++;
-                } else if (c.mla) resumen.noActualizables++;
+                } else if (c.mla && !hayExtension()) resumen.noActualizables++;
             });
             // Los automáticos se reemplazan por los de esta búsqueda
             const previos = new Map((store[it.sku] || []).filter(c => c.auto).map(c => [c.mla, c]));
@@ -4597,6 +4661,6 @@ btnDownloadRestock.addEventListener('click', () => {
     pintarCambios();
     consultarEstadoMl().then(() => {
         if (mlConectado) pintarBloqueoMl();
-        if (mlConectado && items.length && tocaActualizar() && !bloqueoReciente()) buscarCompetidoresMl({ automatica: true });
+        if (mlConectado && items.length && tocaActualizar() && (hayExtension() || !bloqueoReciente())) buscarCompetidoresMl({ automatica: true });
     });
 })();

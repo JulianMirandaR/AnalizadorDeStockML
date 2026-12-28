@@ -3520,8 +3520,20 @@ btnDownloadRestock.addEventListener('click', () => {
         }
     }
     document.querySelectorAll('#comp-cuenta [data-cuenta]').forEach(b => b.addEventListener('click', () => {
-        if (mlBuscando) { Swal.fire('Esperá un momento', 'Se están buscando competidores en Mercado Libre. Cambiá de cuenta cuando termine.', 'info'); return; }
-        if (b.dataset.cuenta !== cuenta) setCuenta(b.dataset.cuenta);
+        const destino = b.dataset.cuenta;
+        if (destino === cuenta) return;
+        if (mlBuscando) {
+            // Se frena la búsqueda en curso (lo ya leído queda guardado) y se cambia de cuenta
+            cancelarMl = true;
+            if (cancelarExt) cancelarExt();
+            const espera = setInterval(() => {
+                if (mlBuscando) return;
+                clearInterval(espera);
+                setCuenta(destino);
+            }, 100);
+            return;
+        }
+        setCuenta(destino);
     }));
     // Avisos: archivos viejos y publicaciones de la cuenta secundaria que no se pudieron asociar a un SKU
     function pintarAvisoDatos() {
@@ -4045,6 +4057,7 @@ btnDownloadRestock.addEventListener('click', () => {
 
     // ---------- lectura de vendedores con la extensión de Chrome (carpeta /extension) ----------
     const hayExtension = () => document.documentElement.dataset.mlcomp === '1';
+    let cancelarMl = false, cancelarExt = null;   // para frenar la búsqueda al cambiar de cuenta
     function leerConExtension(catalogosPedidos, alAvanzar) {
         return new Promise((resolve) => {
             const id = 'x' + Date.now();
@@ -4061,10 +4074,13 @@ btnDownloadRestock.addEventListener('click', () => {
             const fin = (error) => {
                 if (terminado) return;
                 terminado = true;
+                cancelarExt = null;
+                if (error === 'cancelada') window.postMessage({ tipo: 'mlcomp-cancelar', id }, location.origin);
                 window.removeEventListener('message', on);
                 clearTimeout(timer);
                 resolve({ datos, error });
             };
+            cancelarExt = () => fin('cancelada');
             timer = setTimeout(() => fin('tardó demasiado'), 40 * 60000);
             window.addEventListener('message', on);
             window.postMessage({ tipo: 'mlcomp-pedir', id, catalogos: catalogosPedidos }, location.origin);
@@ -4144,6 +4160,7 @@ btnDownloadRestock.addEventListener('click', () => {
         let hechos = 0;
         let abortado = null;
         for (const lote of lotes) {
+            if (cancelarMl) break;
             mlProgTxt.textContent = `${automatica ? 'Actualización diaria: ' : ''}Buscando en Mercado Libre... ${hechos} de ${lista.length} SKU`;
             mlProgFill.style.width = `${Math.round(hechos / lista.length * 100)}%`;
             // competidores cargados a mano en este lote: se les actualiza el precio
@@ -4175,12 +4192,13 @@ btnDownloadRestock.addEventListener('click', () => {
         // ML no deja traer los vendedores por API (403): si está instalada la extensión de Chrome, los lee
         // desde el navegador (con la sesión del usuario) en la página pública de cada producto de catálogo.
         let errorExtension = null;
-        if (!abortado && hayExtension()) errorExtension = await escanearConExtension(lista, resumen);
+        if (!abortado && !cancelarMl && hayExtension()) errorExtension = await escanearConExtension(lista, resumen);
         mlBuscando = false;
         mlProg.hidden = true;
         construir();   // recalcula con los costos reales de ML recién traídos
         render();
         consultarEstadoMl();
+        if (cancelarMl) { cancelarMl = false; return; }   // se cortó para cambiar de cuenta: lo leído quedó guardado
         if (abortado) { Swal.fire('Búsqueda interrumpida', abortado, 'warning'); return; }
         if (errorExtension === 'verificacion') {
             Swal.fire({ title: 'Mercado Libre pidió una verificación', icon: 'warning', confirmButtonColor: '#3b82f6',

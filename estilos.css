@@ -916,3 +916,27 @@ tbody tr:hover {
 .ini-raros summary { font-size: 0.93rem; color: #cbd5e1; cursor: pointer; }
 .ini-raros .ini-raros-volver { margin-top: 0.8rem; }
 @media (max-width: 640px) { .ini-raros li { grid-template-columns: minmax(0, 1fr) auto; } .ini-raros li > div:first-child { grid-column: 1 / -1; } }
+
+/* Costos */
+#tab-costos { gap: 1.5rem; }
+#tab-costos [hidden] { display: none; }
+.co-zona { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0.6rem 1.5rem; padding: 1.1rem 1.3rem; border: 1px dashed rgba(148, 163, 184, 0.5); border-radius: 12px; background: var(--card-bg); }
+.co-zona.encima { border-color: #60a5fa; background: rgba(37, 99, 235, 0.2); }
+.co-zona p { margin-top: 0.2rem; font-size: 0.93rem; color: var(--text-secondary); }
+.co-zona ul { grid-column: 1 / -1; list-style: none; font-size: 0.93rem; color: #cbd5e1; }
+.co-zona ul:empty { display: none; }
+.co-principal { background: #2563eb; border-color: #2563eb; }
+.co-listas { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 0.7rem; }
+.co-lista { display: flex; flex-direction: column; align-items: flex-start; gap: 0.15rem; padding: 0.95rem 1.1rem; border: 1px solid var(--border-color); border-radius: 12px; background: var(--card-bg); }
+.co-lista h3 { font-size: 1rem; font-weight: 600; }
+.co-lista b { font-size: 1.25rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.co-lista b span { font-size: 0.88rem; font-weight: 400; color: var(--text-secondary); }
+.co-lista small { font-size: 0.83rem; color: var(--text-secondary); }
+.co-lista .co-vieja { color: #fcd34d; }
+.co-lista .sv-boton { height: 36px; margin-top: 0.6rem; font-size: 0.88rem; }
+.co-prov { min-width: 190px; max-width: 280px; }
+.sv-tabla td.co-mal { color: #fca5a5; }
+.co-reglas label { display: block; margin-top: 1rem; font-size: 0.92rem; text-align: left; }
+.co-reglas p { font-size: 0.95rem; text-align: left; }
+.co-reglas .swal2-input { width: 100%; margin: 0.35rem 0 0; font-size: 1rem; }
+@media (max-width: 640px) { .co-zona { grid-template-columns: 1fr; } }

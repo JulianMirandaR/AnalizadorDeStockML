@@ -67,7 +67,9 @@
             <button type="button" class="tab-btn" data-tab="sinventas">
                 <i class="fa-solid fa-box-archive"></i><span>Sin ventas</span>
             </button>
-            <div class="nav-pronto"><i class="fa-solid fa-coins"></i><span>Costos</span><small>Pronto</small></div>
+            <button type="button" class="tab-btn" data-tab="costos">
+                <i class="fa-solid fa-coins"></i><span>Costos</span>
+            </button>
             <div class="nav-pronto"><i class="fa-solid fa-bullhorn"></i><span>Product Ads</span><small>Pronto</small></div>
             <div class="nav-pronto"><i class="fa-solid fa-star-half-stroke"></i><span>Calidad</span><small>Pronto</small></div>
         </div>
@@ -136,10 +138,6 @@
                 <h2 class="ini-titulo">Próximamente</h2>
                 <div class="ini-grilla">
                     <div class="ini-card ini-pronto">
-                        <i class="fa-solid fa-coins"></i>
-                        <span><strong>Costos</strong><em>Una sola lista con los costos de todos los proveedores.</em></span>
-                    </div>
-                    <div class="ini-card ini-pronto">
                         <i class="fa-solid fa-bullhorn"></i>
                         <span><strong>Product Ads</strong><em>Qué sacar, mover o agregar en las campañas.</em></span>
                     </div>
@@ -149,6 +147,37 @@
                     </div>
                 </div>
             </section>
+        </div>
+
+        <div id="tab-costos" class="tab-content">
+            <header class="ini-cabecera">
+                <h1>Costos</h1>
+                <p>Subí los Excel de tus proveedores y mirá qué publicaciones venden por debajo del costo. No cambia nada en Mercado Libre.</p>
+            </header>
+            <div id="co-aviso" class="ini-aviso" role="status"></div>
+            <div id="co-contenido" class="sv-contenido" hidden>
+                <div id="co-zona" class="co-zona">
+                    <div><strong>Actualizar costos</strong><p>Arrastrá uno o varios Excel. La app reconoce de qué proveedor es cada uno y reemplaza sus costos.</p></div>
+                    <button type="button" id="co-elegir" class="sv-boton co-principal">Elegir archivos</button>
+                    <input type="file" id="co-archivos" accept=".xlsx,.xls" multiple hidden>
+                    <ul id="co-progreso" aria-live="polite"></ul>
+                </div>
+                <div id="co-listas" class="co-listas"></div>
+                <div id="co-resultado" class="sv-contenido">
+                    <div id="co-grupos" class="sv-grupos" role="group" aria-label="Filtrar por resultado"></div>
+                    <div class="sv-filtros">
+                        <label class="sv-buscar">Buscar<input type="search" id="co-buscar" placeholder="SKU, título o MLA" autocomplete="off"></label>
+                        <label id="co-cuenta-campo">Cuenta<select id="co-cuenta"></select></label>
+                        <label>Proveedor<select id="co-prov"></select></label>
+                        <button type="button" id="co-excel" class="sv-boton">Descargar Excel</button>
+                    </div>
+                    <p id="co-cantidad" class="sv-cantidad" aria-live="polite"></p>
+                    <div class="table-container sv-tabla" tabindex="0" role="region" aria-label="Costos de las publicaciones">
+                        <table><thead><tr><th>Publicación</th><th>Proveedor</th><th class="sv-num">Costo con IVA</th><th class="sv-num">Precio</th><th class="sv-num">Diferencia</th><th class="sv-num">Stock</th></tr></thead><tbody id="co-filas"></tbody></table>
+                    </div>
+                    <button type="button" id="co-mas" class="sv-boton">Mostrar más</button>
+                </div>
+            </div>
         </div>
 
         <div id="tab-sinventas" class="tab-content">
@@ -972,5 +1001,6 @@
     <script src="./costos_ml.js"></script>
     <script src="./app.js"></script>
     <script src="./sinventas.js"></script>
+    <script src="./costos.js"></script>
 </body>
 </html>

@@ -1,0 +1,64 @@
+const test = require('node:test'), assert = require('node:assert'), zlib = require('node:zlib');
+const { Readable } = require('node:stream');
+const { baseNueva } = require('./simulado');
+const db = require('../api/_lib/db'), C = require('../api/_lib/costos'), { interpretar } = require('../costos');
+const api = require('../api/ml/listas');
+// Descuentos inventados: los reales no van en el repositorio, que es público
+const REGLAS = { factores: [0.5, 0.9], extra: 0.8, marcas: ['SKF', 'Gates'] };
+const hojaEtman = { filas: [['Producto', 'Cod Etman', 'Lista Venta 1', 'Lista Venta 2', 'Precio Etman', 'Sistema', 'Marca'],
+    ['DISCO FREMAX BD-1', 'BD-1', 1, 0, 1000, 'F', 'FREMAX'], ['BOMBA SKF 77', '77', 1, 0, 2000, 'F', 'SKF Vertevo'], ['BOMBA SKF 88', '88', 1, 0, 2000, 'F', 'SKF Vertevo'], ['CABLE FREMEC 77', '77', 1, 0, 100, 'F', 'FREMEC'],
+    ['BOMBA SKF VK 1 A', 'VK 1 A', 1, 0, 3000, 'F', 'SKF'], ['JUEGO DE TUBOS X', 'JT5', 1, 0, 500, 'F', 'CROSS']] };
+const lista = (id, filas, reglas = null) => ({ proveedor: id, filas, reglas });
+const pub = (sku, titulo = 'Algo', precio = 1) => ({ mla: 'M', sku, titulo, precio });
+async function pedir(op = {}) {
+    const req = Readable.from(op.cuerpo ? [zlib.gzipSync(JSON.stringify(op.cuerpo))] : []);
+    Object.assign(req, { method: op.cuerpo ? 'POST' : 'GET', url: '/api/ml/listas', headers: { cookie: op.sin ? '' : 'ml_auth=' + db.firmar({ uid: op.uid || 100, hasta: Date.now() + 1e6 }) } });
+    const r = {}; const res = { setHeader() {}, getHeader() {}, end(t) { r.cuerpo = JSON.parse(t); } };
+    await api(req, res); r.estado = res.statusCode; return r;
+}
+test('reconoce los tres formatos y toma la columna correcta', () => {
+    assert.deepEqual(interpretar([hojaEtman]).filas[0], ['BD-1', 1000, 'FREMAX', 'DISCO FREMAX BD-1']);
+    const s = interpretar([{ filas: [['SKU', 'Descripción', 'Costo s/IVA', 'Precio venta s/IVA'], [60610, 'Neumático', 100.5, 900], ['X', 'Sin costo', '', 5]] }]);
+    assert.deepEqual([s.id, s.filas], ['stock', [['60610', 100.5, '', 'Neumático']]]);
+    const cab = (x) => ['CODIGO', 'DESCRIPCION', 'USD', 'Costo con descuento sin iva', x, 'Precio Final'];
+    const a = interpretar([{ filas: [cab('Costo final con IVA'), ['ACO1', 'PINCEN (GANCHO)', 1, 2, 3, 4], ['MR1', 'AXOR (6X4) TRO', 1, 2, 3, 4]] }, { filas: [cab('Costo Final C/IVA'), ['BRA1', '1* BENZ (MB275.01)', 1, 2, 50, 4]] }]);
+    assert.equal(a.id, 'asicha'); assert.deepEqual(a.filas.map(f => [f[0], f[1]]), [['ACO1', 3], ['MR1', 3], ['BRA1', 50], ['MB275.01', 50]]);
+    assert.equal(interpretar([{ filas: [['Hola', 'Precio'], [1, 2]] }]), null);
+});
+test('calcula el costo: descuentos, extra por marca e IVA', () => {
+    assert.equal(C.costoDe('etman', ['a', 1000, 'FREMAX'], REGLAS), 544.5);
+    assert.equal(C.costoDe('etman', ['a', 1000, 'SKF Vertevo'], REGLAS), 435.6);
+    assert.equal(C.costoDe('etman', ['a', 1000, 'SKF'], null), null);
+    assert.equal(C.costoDe('stock', ['a', 100, '']), 121); assert.equal(C.costoDe('asicha', ['a', 100, '']), 100);
+});
+test('unidades según el SKU o el título', () => {
+    for (const [t, n] of [['Kit 2 Discos De Freno', 2], ['Kit X4 Bujias', 4], ['Kit De 4 Bujias', 4], ['Bujia Ngk X10 Moto', 10], ['4 Bujias De Precalentamiento', 4], ['Kit Bujía Encendido 10 U', 10],
+        ['Juego Bocallaves 23 Pzas', 1], ['Disco Bmw X4 2.0', 1], ['Neumático 205/55r16 91h', 1], ['Pastilla Hilux 4x4', 1], ['Bujía Renault Kangoo 1.6 16v', 1], ['Kit De Embrague Fiat', 1]]) assert.equal(C.unidadesTitulo(t), n, t);
+    assert.deepEqual(C.partirSku('kitx4-29104'), { codigo: '29104', cant: 4 }); assert.deepEqual(C.partirSku('FRI84764-x2'), { codigo: 'FRI84764', cant: 2 });
+});
+test('cruza por SKU, prefijo de marca y kits, y no adivina', () => {
+    const l = [lista('etman', interpretar([hojaEtman]).filas, REGLAS), lista('stock', [['29104', 100, '', 'Neumático']]), lista('asicha', [['MB275.01', 50, 'ASICHA', 'Hoja']])];
+    const pubs = [pub('721-VK 1 A'), pub('721-88'), pub('721-77'), pub('617-BD-1', 'Kit 2 Discos'), pub('kitx4-29104'), pub('MB27501'), pub('812-JT5', 'Juego X2 tubos'), pub('999-77'), pub('77'), pub('LT-29104'), pub('29104@29104', 'Kit 2 cubiertas'), pub(null)];
+    const r = C.cruzar(pubs, l);
+    assert.deepEqual(r.map(x => x.falta || [x.prov, x.cant, x.costo]), [['etman', 1, 1307], ['etman', 1, 871], ['etman', 1, 871], ['etman', 2, 1089], ['stock', 4, 484], ['asicha', 1, 50], ['etman', 1, 272],
+        'Código repetido', 'Sin lista', 'Sin lista', ['stock', 1, 242], 'Sin SKU']);
+    assert.equal(C.cruzar([pub('617-BD-1')], [lista('etman', l[0].filas)])[0].falta, 'Faltan los descuentos');
+    assert.deepEqual([90, 110, 200, 700, 30].map(p => C.grupoDe(p, { costo: 100 })), ['bajo', 'justo', 'bien', 'dudoso', 'dudoso']);
+});
+test('subir, reemplazar, pedir confirmación si parece otro archivo y proteger el acceso', async () => {
+    await baseNueva();
+    await db.q("insert into publicaciones (mla, uid, sku, titulo, precio, stock, estado, actualizada) values ('MLA1', 100, 'A1', 'Neumático', 100, 3, 'active', now())");
+    const filas = Array.from({ length: 10 }, (_, i) => ['A' + i, 100, '', 'P']), subir = (f, x) => pedir({ cuerpo: { proveedor: 'stock', archivo: 'a.xlsx', filas: f, ...x } });
+    assert.equal((await subir(filas)).cuerpo.guardada, 10);
+    let d = (await pedir()).cuerpo, f = Object.fromEntries(d.campos.map((c, i) => [c, d.filas[0][i]]));
+    assert.deepEqual([f.costo, f.grupo, f.prov], [121, 'bajo', 'stock']);
+    const r = (await subir(filas.map(x => [x[0], 110, '', 'P']))).cuerpo; assert.equal(r.cambio.suben, 10);
+    assert.match((await subir(filas.slice(0, 3))).cuerpo.confirmar, /3 productos/);
+    assert.equal((await pedir()).cuerpo.listas[0].productos, 10);
+    assert.equal((await subir(filas.slice(0, 3), { confirmar: true })).cuerpo.guardada, 3);
+    assert.equal((await pedir({ cuerpo: { proveedor: 'etman', reglas: REGLAS } })).estado, 200);
+    assert.deepEqual((await pedir()).cuerpo.listas.find(x => x.id === 'etman').reglas, REGLAS);
+    assert.equal((await pedir({ cuerpo: { proveedor: 'etman', reglas: { factores: ['a'], extra: 1, marcas: [] } } })).estado, 400);
+    assert.equal((await pedir({ cuerpo: { proveedor: 'constructor', filas } })).estado, 400);
+    assert.equal((await pedir({ sin: true })).estado, 401); assert.equal((await pedir({ uid: 999, cuerpo: { proveedor: 'stock', filas } })).estado, 401);
+});

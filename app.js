@@ -2836,6 +2836,7 @@ btnDownloadRestock.addEventListener('click', () => {
 
     // Datos de la revisión de la mañana: nuestros precios, costos y competencia por SKU (api/_lib/competencia.js).
     // La cuenta principal los usa directo, sin subir ningún Excel; la secundaria toma de acá solo los competidores.
+    let cargandoApp = true;
     let deApp = null, rivalesApp = new Map();
     const automatico = () => cuenta === 'principal' && !!deApp;
     const DIAS_MANUAL = 7;   // con precios de hoy a mano, uno cargado hace más que esto ya no decide
@@ -3152,9 +3153,9 @@ btnDownloadRestock.addEventListener('click', () => {
         pintar(statusStock, meta('stock'));
         const t = $('comp-pub-cuenta');
         if (t) t.textContent = `${CUENTAS[cuenta].nombre} · ${CUENTAS[cuenta].detalle}`;
-        $('comp-archivos').hidden = $('comp-comparar').hidden = automatico();
-        $('comp-pasos-auto').hidden = !automatico();
-        $('comp-pasos').hidden = automatico();
+        $('comp-cargando').hidden = !cargandoApp;
+        $('comp-archivos').hidden = $('comp-comparar').hidden = $('comp-pasos').hidden = cargandoApp || automatico();
+        $('comp-pasos-auto').hidden = !cargandoApp && !automatico();
         btnMlBuscar.hidden = automatico();
         const h = $('comp-titulo-cuenta');
         if (h) h.textContent = `Cuenta ${CUENTAS[cuenta].nombre.toLowerCase()} · ${CUENTAS[cuenta].detalle}`;
@@ -4387,7 +4388,7 @@ btnDownloadRestock.addEventListener('click', () => {
         leidoApp = Date.now();
         if (await cargarApp()) mostrar();
     });
-    cargarApp().then(() => { leidoApp = Date.now(); mostrar(); return consultarEstadoMl(); }).then(() => {
+    cargarApp().then(() => { cargandoApp = false; leidoApp = Date.now(); mostrar(); return consultarEstadoMl(); }).then(() => {
         if (mlConectado) pintarBloqueoMl();
         if (!automatico() && mlConectado && items.length && tocaActualizar() && (hayExtension() || !bloqueoReciente())) buscarCompetidoresMl({ automatica: true });
     });

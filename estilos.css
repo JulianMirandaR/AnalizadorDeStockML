@@ -750,8 +750,9 @@ tbody tr:hover {
 }
 .comp-chip.best { border-color: rgba(245,158,11,0.6); background: rgba(245,158,11,0.08); }
 .comp-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#tab-competencia .upload-section[hidden], #tab-competencia .actions-section[hidden], #tab-competencia .steps-list[hidden] { display: none; }
+#tab-competencia .upload-section[hidden], #tab-competencia .actions-section[hidden], #tab-competencia .steps-list[hidden], #comp-cargando[hidden] { display: none; }
 .comp-fijo { font-size: 0.85rem; white-space: nowrap; padding: 0.1rem 0.3rem; }
+#comp-cargando { padding: 1.5rem; text-align: center; color: var(--text-secondary); }
 .comp-chip.viejo { opacity: 0.55; }
 .comp-cat { margin-top: 0.35rem; }
 .comp-manual { color: var(--text-secondary); font-size: 0.7rem; }

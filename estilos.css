@@ -953,3 +953,13 @@ tbody tr:hover {
 #ca-mas { align-self: center; }
 .sv-hacer .ca-menor { color: var(--text-secondary); }
 .sv-tabla .ca-no { color: #fcd34d; }
+
+/* Product Ads */
+#tab-publicidad { gap: 1.5rem; }
+#tab-publicidad [hidden] { display: none; }
+#pa-mas { align-self: center; }
+.pa-total { margin: 0; font-size: 1.05rem; line-height: 1.5; }
+.pa-campanas { margin-top: 0.75rem; }
+.pa-ayuda { margin-top: 0.75rem; color: var(--text-secondary); font-size: 0.9rem; line-height: 1.5; }
+.pa-ayuda summary { cursor: pointer; width: fit-content; }
+.pa-ayuda p { margin: 0.5rem 0 0; max-width: 75ch; }

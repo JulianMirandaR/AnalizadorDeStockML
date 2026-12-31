@@ -2,6 +2,7 @@
 const http = require('http'), fs = require('fs'), path = require('path');
 const { baseNueva, mlSimulado, orden } = require('./simulado');
 const cuentas = require('../api/_lib/cuentas'), db = require('../api/_lib/db');
+const costos = require('../api/_lib/costos');
 const { correr } = require('../tareas/diario');
 const raiz = path.join(__dirname, '..');
 const tipos = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
@@ -14,13 +15,19 @@ const tipos = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
     M.item(100, 'MLA420', { title: 'Kit 2 Amortiguadores Peugeot 206', price: 1698785886 });
     M.item(100, 'MLA421', { title: 'Kit 2 Amortiguadores Fiat Uno', price: 9000 });
     M.item(100, 'MLA422', { title: 'Kit 2 Amortiguadores de camión', price: 2900000 });
+    const camp = (id, name, acos_target, status = 'active') => ({ id, name, status, acos_target, daily_budget: 10000, metrics: { cost: 4000, total_amount: 60000, units_quantity: 90 } });
+    M.ads = { 100: { campaigns: [camp(1, 'Potenciar cubiertas', 3), camp(2, 'Mucho margen', 6), camp(3, 'Navidad', 10, 'paused')],
+        ads: Array.from({ length: 150 }, (_, k) => k + 1).filter(i => i % 4).map(i => ({ item_id: 'MLA' + i, campaign_id: i % 13 ? 1 + i % 2 : 3, status: i % 17 ? 'active' : 'hold', title: 'Neumatico ' + i, price: 100 + i, brand_value_name: 'Marca',
+            metrics: { cost: i * 1.7, clicks: i * 3, prints: i * 90, total_amount: i % 9 ? (100 + i) * (i % 6) : 0, units_quantity: i % 9 ? i % 6 : 0, organic_units_quantity: i % 3 } })) } };
+    await costos.preparar();
+    await costos.guardarLista('stock', 'ejemplo.xlsx', Array.from({ length: 280 }, (_, k) => [`SKU-MLA${k + 1}`, (100 + k) * (0.3 + (k % 8) * 0.04), '', 'Ejemplo']), true);
     await correr();
     await db.q(`update corridas set estado = 'error', detalle = '{"error":"ejemplo de falla"}' where uid = 200`);
     http.createServer(async (req, res) => {
         const u = new URL(req.url, 'http://x'), api = u.pathname.match(/^\/api\/ml\/([\w-]+)$/);
         if (u.pathname === '/entrar') { res.setHeader('Set-Cookie', `ml_auth=${db.firmar({ uid: 100, hasta: Date.now() + 1e8 })}; Path=/api/ml; HttpOnly`); res.statusCode = 302; res.setHeader('Location', '/'); return res.end(); }
         if (api) { try { return await require('../api/ml/' + api[1])(req, res); } catch (e) { res.statusCode = 500; return res.end(e.message); } }
-        const f = { '/': 'index.html', '/app.js': 'app.js', '/estilos.css': 'estilos.css', '/costos_ml.js': 'costos_ml.js', '/sinventas.js': 'sinventas.js', '/costos.js': 'costos.js', '/calidad.js': 'calidad.js' }[u.pathname];
+        const f = { '/': 'index.html', '/app.js': 'app.js', '/estilos.css': 'estilos.css', '/costos_ml.js': 'costos_ml.js', '/sinventas.js': 'sinventas.js', '/costos.js': 'costos.js', '/calidad.js': 'calidad.js', '/publicidad.js': 'publicidad.js' }[u.pathname];
         if (!f) { res.statusCode = 404; return res.end(); }
         res.setHeader('Content-Type', tipos[path.extname(f)] + '; charset=utf-8'); res.end(fs.readFileSync(path.join(raiz, f)));
     }).listen(5179, '127.0.0.1', () => console.log('http://localhost:5179'));

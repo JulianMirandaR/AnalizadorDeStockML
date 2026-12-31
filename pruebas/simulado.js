@@ -67,6 +67,14 @@ function mlSimulado() {
             const i = M.items[m[1]]; if (!i || !i.calidad) return resp(404, {});
             return resp(200, { score: i.calidad[0], buckets: [{ key: 'X', variables: null }, { key: 'Y', variables: [{ rules: [{ key: 'LISTA', status: 'COMPLETED' }, ...i.calidad.slice(1).map(key => ({ key, status: 'PENDING' }))] }] }] });
         }
+        if (p === '/advertising/advertisers') return M.ads && M.ads[uid] ? resp(200, { advertisers: [{ advertiser_id: uid, site_id: 'MLA' }] }) : resp(403, {});
+        if ((m = p.match(/^\/advertising\/MLA\/advertisers\/(\d+)\/product_ads\/(campaigns|ads)\/search$/))) {
+            if (op.headers['Api-Version'] !== '2') return resp(404, {});
+            let l = M.ads[m[1]][m[2]]; const e = q.get('filters[statuses]'), o = Number(q.get('offset')), n = Number(q.get('limit'));
+            if (e) l = l.filter(x => x.status === e);
+            if (q.get('sort_by') === 'cost') l = [...l].sort((a, b) => b.metrics.cost - a.metrics.cost);
+            return resp(200, { paging: { total: l.length }, results: l.slice(o, o + n) });
+        }
         if (p === '/orders/search') {
             const a = new Date(q.get('order.date_created.from')), b = new Date(q.get('order.date_created.to')), o = Number(q.get('offset'));
             const l = M.ordenes[uid].filter(x => new Date(x.date_created) >= a && new Date(x.date_created) <= b);

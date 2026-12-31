@@ -6,6 +6,7 @@ const cuentas = require('../api/_lib/cuentas');
 const ml = require('../api/_lib/ml');
 const { preciosRaros } = require('../api/_lib/precios');
 const { pendientes } = require('../api/_lib/calidad');
+const publicidad = require('../api/_lib/publicidad');
 
 const DIA = 86400000;
 const CFG = {
@@ -25,12 +26,12 @@ const lotes = (a, n) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) =
 
 // Pide a ML con reintentos ante límites (429) y caídas. El token se vuelve a leer porque dura 6 horas.
 function clienteML(uid) {
-    return async (ruta) => {
+    return async (ruta, extra) => {
         let r;
         for (let i = 0; i < 5; i++) {
             try {
                 const s = await sesion(uid);
-                r = await ml.mlGet(ruta, s.at);
+                r = await ml.mlGet(ruta, s.at, extra);
             } catch (e) {
                 if (e.fatal) throw e;
                 r = { ok: false, status: 0, data: null };
@@ -237,6 +238,23 @@ async function leerCalidad(pedir, uid) {
     return { pedidas: pend.length, leidas };
 }
 
+// Campañas y anuncios de Product Ads, últimos 30 días cerrados. Si falla se conserva lo anterior y el resto sigue.
+async function leerPublicidad(pedir, uid) {
+    const dia = (n) => new Date(Date.now() - n * DIA).toLocaleDateString('sv-SE', { timeZone: 'America/Argentina/Buenos_Aires' });
+    const desde = dia(30), hasta = dia(1);
+    try {
+        const r = await publicidad.leer(pedir, desde, hasta);
+        if (r.falta) return r;
+        await db.q(`insert into publicidad (uid, desde, hasta, campanas, anuncios) values ($1, $2, $3, $4::jsonb, $5::jsonb)
+            on conflict (uid) do update set fecha = now(), desde = excluded.desde, hasta = excluded.hasta, campanas = excluded.campanas, anuncios = excluded.anuncios`,
+        [uid, desde, hasta, JSON.stringify(r.campanas), JSON.stringify(r.anuncios)]);
+        return { leidos: r.anuncios.length };
+    } catch (e) {
+        if (e.fatal) throw e;
+        return { falta: e.message };
+    }
+}
+
 // Se compara contra todas las cuentas, pero cada una guarda solo sus avisos
 async function buscarPreciosRaros(uid) {
     const filas = await db.q(`select mla, uid, sku, titulo, precio::float as precio from publicaciones where estado = 'active'`);
@@ -307,6 +325,10 @@ async function correrCuenta(uid, avisar, forzar) {
         detalle.calidad = q.leidas;
         if (q.leidas < q.pedidas * 0.95) avisos.push(`faltó la calidad de ${q.pedidas - q.leidas} publicaciones`);
         avisar('calidad leída');
+        const a = await leerPublicidad(pedir, uid);
+        detalle.anuncios = a.leidos || 0;
+        if (a.falta && a.falta !== 'sin publicidad') avisos.push(`no se pudo leer la publicidad (${a.falta})`);
+        avisar('publicidad leída');
         const v = await leerVisitas(pedir, uid);
         detalle.visitas = v.leidas;
         if (v.leidas < v.pedidas) avisos.push(`faltaron visitas de ${v.pedidas - v.leidas} publicaciones`);

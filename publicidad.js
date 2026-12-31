@@ -1,0 +1,117 @@
+// Pantalla "Product Ads": gasto y resultado de campañas y anuncios, y qué conviene hacer. No modifica nada.
+(function () {
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const n = (x) => Number(x || 0).toLocaleString('es-AR');
+    const plata = (x) => x == null ? '—' : (x < -0.5 ? '−' : '') + '$ ' + Math.abs(Math.round(x)).toLocaleString('es-AR');
+    const pct = (x) => x == null ? '—' : (x < 0 ? '−' : '') + Math.abs(x).toLocaleString('es-AR', { maximumFractionDigits: 1 }) + '%';
+    const mal = (x) => x != null && x < 0 ? ' co-mal' : '';
+    const fecha = (f) => f ? f.split('-').reverse().slice(0, 2).map(Number).join('/') : '';
+    const POR_PAGINA = 100;
+    const GRUPOS = {
+        sacar: ['Sacar', 'Gastan más de lo que dejan'],
+        precio: ['Subir precio o sacar', 'Con una suba chica alcanza'],
+        mover: ['Mover', 'Van mejor en otra campaña'],
+        agregar: ['Agregar', 'Se venden y tienen margen'],
+        bien: ['Dejar', 'Venden y cubren el anuncio'],
+        esperar: ['Esperar', 'Falta información o van bien'],
+        sincosto: ['Sin costo', 'Cargá el costo para decidir'],
+        detenido: ['Detenidos', 'No están gastando ahora']
+    };
+    let filas = [], campanas = [], grupo = '', visibles = POR_PAGINA, cargada = false;
+    const link = (f) => `https://articulo.mercadolibre.com.ar/${f.mla.replace(/^MLA/, 'MLA-')}`;
+
+    function filtradas(sinGrupo) {
+        const q = $('pa-buscar').value.trim().toLowerCase(), c = $('pa-campana').value;
+        return filas.filter(f => (sinGrupo || !grupo || f.grupo === grupo) && (!c || f.campana === c || f.destino === c) && (!q || `${f.sku || ''} ${f.titulo || ''} ${f.mla}`.toLowerCase().includes(q)));
+    }
+    function ordenar(l) {
+        const o = $('pa-orden').value;
+        // Lo más importante: donde más plata se pierde. "Agregar" ya viene ordenado por lo que puede rendir.
+        if (o !== 'resultado') return [...l].sort((a, b) => b[o] - a[o]);
+        const peso = (f) => f.resultado == null ? -f.gasto : f.resultado;
+        return grupo === 'agregar' ? l : [...l].sort((a, b) => peso(a) - peso(b));
+    }
+    function pintarCampanas(d) {
+        const act = filas.filter(f => f.grupo !== 'detenido' && f.resultado != null), res = act.reduce((s, f) => s + f.resultado, 0), g = act.reduce((s, f) => s + f.gasto, 0);
+        const total = campanas.reduce((s, c) => s + c.gasto, 0);
+        $('pa-total').innerHTML = `Del ${fecha(d.desde)} al ${fecha(d.hasta)} gastaste <b>${plata(total)}</b> en publicidad.`
+            + (act.length ? ` Los anuncios que siguen activos y tienen costo gastaron ${plata(g)} y ${res < 0 ? `<b class="co-mal">perdieron ${plata(-res)}</b>` : `<b>dejaron ${plata(res)}</b>`}.` : '');
+        $('pa-campanas').innerHTML = campanas.map(c => `<tr>
+            <td class="sv-prod">${esc(c.nombre)}${c.estado === 'active' ? '' : '<small>Pausada</small>'}</td>
+            <td class="sv-num">${n(c.anuncios)}</td><td class="sv-num">${plata(c.gasto)}</td><td class="sv-num">${plata(c.venta)}</td>
+            <td class="sv-num">${pct(c.objetivo)}</td><td class="sv-num">${pct(c.acos)}</td><td class="sv-num${mal(c.margen)}">${pct(c.margen)}</td>
+            <td class="sv-num${mal(c.resultado)}">${plata(c.resultado)}${c.resultado != null && c.medido < 0.95 ? `<small>sobre el ${Math.round(c.medido * 100)}% del gasto</small>` : ''}</td></tr>`).join('');
+    }
+    function pintar() {
+        const base = filtradas(true), c = Object.fromEntries(Object.keys(GRUPOS).map(k => [k, base.filter(f => f.grupo === k).length]));
+        if (grupo && !c[grupo]) grupo = '';
+        $('pa-grupos').innerHTML = [['', 'Todos', 'Con gasto, activos o para agregar', base.length], ...Object.keys(GRUPOS).filter(k => c[k]).map(k => [k, ...GRUPOS[k], c[k]])]
+            .map(([k, t, s, x]) => `<button type="button" data-grupo="${k}" aria-pressed="${k === grupo}"><span>${esc(t)}</span><b>${n(x)}</b><small>${esc(s)}</small></button>`).join('');
+        const l = ordenar(filtradas());
+        $('pa-filas').innerHTML = l.slice(0, visibles).map(f => `<tr>
+            <td class="sv-prod"><a href="${esc(link(f))}" target="_blank" rel="noopener">${esc(f.titulo || f.mla)}</a><small>${esc(f.sku || 'Sin SKU')} · ${esc(f.mla)}</small>${f.campana ? `<small>${esc(f.campana)}</small>` : ''}</td>
+            <td class="sv-hacer">${esc(f.hacer)}</td>
+            <td class="sv-num">${plata(f.gasto)}<small>${n(f.clics)} clics</small></td>
+            <td class="sv-num">${plata(f.venta)}<small>${n(f.unidades)} u.</small></td>
+            <td class="sv-num">${n(f.solas)} u.${f.grupo === 'agregar' ? '<small>en 90 días</small>' : ''}</td>
+            <td class="sv-num${mal(f.margen)}">${pct(f.margen)}</td>
+            <td class="sv-num${mal(f.resultado)}">${plata(f.resultado)}</td></tr>`).join('') || '<tr><td colspan="7" class="sv-vacio">No hay anuncios con estos filtros.</td></tr>';
+        $('pa-cantidad').textContent = l.length > visibles ? `Mostrando ${n(visibles)} de ${n(l.length)}` : `${n(l.length)} ${l.length === 1 ? 'anuncio' : 'anuncios'}`;
+        $('pa-mas').hidden = l.length <= visibles;
+        $('pa-excel').disabled = !l.length;
+    }
+    function avisar(texto, conectar) {
+        $('pa-contenido').hidden = true; $('pa-aviso').hidden = false;
+        $('pa-aviso').innerHTML = `<span>${esc(texto)}</span>${conectar ? '<button type="button">Conectar Mercado Libre</button>' : ''}`;
+        if (conectar) $('pa-aviso').querySelector('button').addEventListener('click', () => { if (!window.open('/api/ml/login', 'ml-login', 'width=620,height=760')) location.href = '/api/ml/login'; });
+    }
+    async function cargar(uid) {
+        avisar('Cargando publicidad…');
+        let r, d;
+        try {
+            r = await fetch('/api/ml/sinventas?ver=publicidad' + (uid ? '&cuenta=' + encodeURIComponent(uid) : ''), { credentials: 'same-origin', cache: 'no-store' });
+            d = await r.json();
+        } catch (e) { cargada = false; return avisar('No se pudo cargar la publicidad. Revisá la conexión y volvé a entrar a esta sección.'); }
+        if (r.status === 401) { cargada = false; return avisar('Conectá Mercado Libre para ver tu publicidad.', true); }
+        if (!r.ok) { cargada = false; return avisar(d.error || 'No se pudo cargar la publicidad.'); }
+        if (!d.activa) return avisar('La actualización diaria todavía no está activada.');
+        if (d.sinDatos) { cargada = false; return avisar('Todavía no hay datos de publicidad de esta cuenta. Se leen en la próxima revisión diaria.'); }
+        filas = d.filas.map(v => Object.fromEntries(d.campos.map((c, i) => [c, v[i]]))); campanas = d.campanas;
+        grupo = Object.keys(GRUPOS).find(k => filas.some(f => f.grupo === k)) || ''; visibles = POR_PAGINA;
+        $('pa-campana').innerHTML = '<option value="">Todas</option>' + campanas.map(c => `<option>${esc(c.nombre)}</option>`).join('');
+        $('pa-cuenta').innerHTML = d.cuentas.map(c => `<option value="${esc(c.uid)}"${c.uid === d.cuenta ? ' selected' : ''}>${esc(c.nick || c.uid)}</option>`).join('');
+        $('pa-cuenta-campo').hidden = d.cuentas.length < 2;
+        $('pa-aviso').hidden = true; $('pa-contenido').hidden = false;
+        pintarCampanas(d); pintar();
+    }
+    function excel() {
+        const r2 = (x) => x == null ? '' : Math.round(x * 100) / 100;
+        const ws = XLSX.utils.json_to_sheet(ordenar(filtradas()).map(f => ({
+            Recomendación: GRUPOS[f.grupo][0], 'Qué hacer': f.hacer, SKU: f.sku || '', Publicación: f.mla, Título: f.titulo, 'Campaña actual': f.campana || '', 'Campaña sugerida': f.destino || '',
+            Precio: f.precio, 'Precio sugerido': f.sugerido ?? '', Gasto: r2(f.gasto), Clics: f.clics, 'Ventas con anuncio': r2(f.venta), 'Unidades con anuncio': f.unidades, 'Unidades sin anuncio': f.solas,
+            'Te queda %': r2(f.margen), Resultado: r2(f.resultado), Stock: f.stock ?? '', Link: link(f)
+        })));
+        ws['!cols'] = [20, 70, 20, 16, 55, 30, 30, 12, 14, 12, 8, 16, 16, 16, 12, 12, 8, 55].map(wch => ({ wch }));
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, 'Product Ads');
+        XLSX.writeFile(wb, `Product_Ads_${new Date().toLocaleDateString('sv-SE')}.xlsx`);
+    }
+
+    const refiltrar = () => { visibles = POR_PAGINA; pintar(); };
+    let demora;
+    $('pa-buscar').addEventListener('input', () => { clearTimeout(demora); demora = setTimeout(refiltrar, 200); });
+    ['pa-campana', 'pa-orden'].forEach(id => $(id).addEventListener('change', refiltrar));
+    $('pa-cuenta').addEventListener('change', (e) => cargar(e.target.value));
+    $('pa-grupos').addEventListener('click', (e) => {
+        const b = e.target.closest('button'); if (!b) return;
+        grupo = b.dataset.grupo; refiltrar();
+        const nuevo = $('pa-grupos').querySelector('[aria-pressed="true"]'); if (nuevo) nuevo.focus();
+    });
+    $('pa-mas').addEventListener('click', () => { visibles += POR_PAGINA; pintar(); });
+    $('pa-excel').addEventListener('click', excel);
+    const alEntrar = () => { if (!cargada && $('tab-publicidad').classList.contains('active')) { cargada = true; cargar(); } };
+    document.addEventListener('seccion', alEntrar);
+    window.addEventListener('message', (e) => { if (e.origin === location.origin && e.data && e.data.tipo === 'ml-login' && e.data.ok) { cargada = false; alEntrar(); } });
+    alEntrar();
+})();

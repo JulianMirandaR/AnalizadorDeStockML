@@ -70,7 +70,9 @@
             <button type="button" class="tab-btn" data-tab="costos">
                 <i class="fa-solid fa-coins"></i><span>Costos</span>
             </button>
-            <div class="nav-pronto"><i class="fa-solid fa-bullhorn"></i><span>Product Ads</span><small>Pronto</small></div>
+            <button type="button" class="tab-btn" data-tab="publicidad">
+                <i class="fa-solid fa-bullhorn"></i><span>Product Ads</span>
+            </button>
             <button type="button" class="tab-btn" data-tab="calidad">
                 <i class="fa-solid fa-star-half-stroke"></i><span>Calidad</span>
             </button>
@@ -136,15 +138,53 @@
                     </button>
                 </div>
             </section>
-            <section>
-                <h2 class="ini-titulo">Próximamente</h2>
-                <div class="ini-grilla">
-                    <div class="ini-card ini-pronto">
-                        <i class="fa-solid fa-bullhorn"></i>
-                        <span><strong>Product Ads</strong><em>Qué sacar, mover o agregar en las campañas.</em></span>
+        </div>
+
+        <div id="tab-publicidad" class="tab-content">
+            <header class="ini-cabecera">
+                <h1>Product Ads</h1>
+                <p>Qué anuncios conviene sacar, mover o agregar según lo que te deja cada venta. Los cambios los hacés vos en Mercado Libre.</p>
+            </header>
+            <div id="pa-aviso" class="ini-aviso" role="status" hidden></div>
+            <div id="pa-contenido" class="sv-contenido" hidden>
+                <p id="pa-total" class="pa-total"></p>
+                <section aria-labelledby="pa-titulo-camp">
+                    <h2 id="pa-titulo-camp" class="ini-titulo">Campañas</h2>
+                    <div class="table-container sv-tabla pa-campanas" tabindex="0" role="region" aria-label="Campañas">
+                        <table>
+                            <thead><tr><th>Campaña</th><th class="sv-num">Anuncios activos</th><th class="sv-num">Gasto</th><th class="sv-num">Ventas</th><th class="sv-num">Acepta gastar</th><th class="sv-num">Gasta</th><th class="sv-num">Te queda</th><th class="sv-num">Resultado</th></tr></thead>
+                            <tbody id="pa-campanas"></tbody>
+                        </table>
                     </div>
+                    <details class="pa-ayuda"><summary>Cómo se calcula</summary>
+                        <p><b>Acepta gastar</b> es el ACOS objetivo de la campaña: de cada $ 100 vendidos, cuánto puede irse en publicidad. <b>Gasta</b> es lo que se fue de verdad.</p>
+                        <p><b>Te queda</b> es la ganancia de cada venta antes de la publicidad, con los costos y cargos de la pantalla Costos. Si es menor que lo que gasta, el anuncio pierde plata.</p>
+                        <p><b>Resultado</b> es esa ganancia menos lo gastado. Usa los costos y precios de hoy y solo cuenta publicaciones activas con costo cargado. Mercado Libre también suma ventas de otros productos después del clic; se toman con el mismo margen.</p>
+                        <p>Sacar un anuncio no baja la publicación: sigue a la venta sin publicidad.</p>
+                    </details>
+                </section>
+                <h2 class="ini-titulo">Anuncios</h2>
+                <div id="pa-grupos" class="sv-grupos" role="group" aria-label="Filtrar por recomendación"></div>
+                <div class="sv-filtros">
+                    <label class="sv-buscar">Buscar<input type="search" id="pa-buscar" placeholder="SKU, título o MLA" autocomplete="off"></label>
+                    <label id="pa-cuenta-campo" hidden>Cuenta<select id="pa-cuenta"></select></label>
+                    <label>Campaña<select id="pa-campana"></select></label>
+                    <label>Ordenar por<select id="pa-orden">
+                        <option value="resultado">Lo más importante</option>
+                        <option value="gasto">Más gasto</option>
+                        <option value="venta">Más ventas</option>
+                    </select></label>
+                    <button type="button" id="pa-excel" class="sv-boton">Descargar Excel</button>
                 </div>
-            </section>
+                <p id="pa-cantidad" class="sv-cantidad" role="status"></p>
+                <div class="table-container sv-tabla" tabindex="0" role="region" aria-label="Anuncios">
+                    <table>
+                        <thead><tr><th>Publicación</th><th>Qué conviene hacer</th><th class="sv-num">Gasto</th><th class="sv-num">Ventas con anuncio</th><th class="sv-num">Ventas sin anuncio</th><th class="sv-num">Te queda</th><th class="sv-num">Resultado</th></tr></thead>
+                        <tbody id="pa-filas"></tbody>
+                    </table>
+                </div>
+                <button type="button" id="pa-mas" class="sv-boton" hidden>Mostrar 100 más</button>
+            </div>
         </div>
 
         <div id="tab-calidad" class="tab-content">
@@ -1032,5 +1072,6 @@
     <script src="./sinventas.js"></script>
     <script src="./costos.js"></script>
     <script src="./calidad.js"></script>
+    <script src="./publicidad.js"></script>
 </body>
 </html>

@@ -1,7 +1,7 @@
 const test = require('node:test'), assert = require('node:assert');
-const { preciosParaHoy } = require('../precios_hoy');
+const { preciosParaHoy, casoDificil } = require('../precios_hoy');
 const f = (sku, x) => ({ sku, stock: 5, ventas: 1, precio: 100, minimo: 80, margen: 10, neto: 0.8, comparados: 5, rival: { precio: 121, vendidas: 3 }, hasta: 120, ganaCatalogo: false, visto: false, ...x });
-const de = (l) => { const r = preciosParaHoy(l); return Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v.map(x => x.sku)])); };
+const de = (l) => { const r = preciosParaHoy(l); return Object.fromEntries(Object.entries(r).filter(([k]) => k !== 'dificiles').map(([k, v]) => [k, v.map(x => x.sku)])); };
 
 test('separa pérdidas, subas y bajas, de lo más vendido a lo menos', () => {
     const baja = { hasta: null, bajarA: 95, quedaria: 4, rival: { precio: 96, vendidas: 1 } };
@@ -16,4 +16,16 @@ test('deja afuera lo que no está firme', () => {
     assert.deepEqual(de([f('A', { ...debil, rival: { precio: 121, gana: true } }), f('B', { ...debil, rival: { precio: 121, manual: true } })]).suben, ['A', 'B']);
     // Salir de una pérdida vale aunque haya un solo precio para comparar, o se gane el catálogo
     assert.deepEqual(de([f('P', { ...debil, margen: -5, minimo: 106, ganaCatalogo: true })]).pierden, ['P']);
+});
+test('las que no se arreglan subiendo: qué hacer con cada una', () => {
+    // precio 100, se cobra el 80%: costo 88, mínimo 110, pierde 8
+    const d = (x) => f('D', { margen: -8, minimo: 110, costo: 88, hasta: null, rival: { precio: 95, vendidas: 1 }, ...x }), tipo = (x) => (casoDificil(d(x)) || {}).tipo;
+    assert.equal(tipo({ rival: null }), 'solo');
+    assert.equal(tipo({ rival: { precio: 109 } }), 'parejo');
+    assert.equal(tipo({ rival: { precio: 100 } }), 'comprar');   // costo 80: 9,1% menos
+    assert.equal(tipo({}), 'dejar');                              // costo 76: 13,6% menos
+    assert.equal(tipo({ minimo: 150 }), 'costo');
+    assert.match(casoDificil(d({ rival: { precio: 100 } })).texto, /80 con IVA, 9,1% menos/);
+    for (const x of [{ margen: 1 }, { margen: null }, { stock: 0 }, { hasta: 120 }]) assert.equal(casoDificil(d(x)), null);
+    assert.equal(preciosParaHoy([d({}), d({ visto: true }), d({ hasta: 120, rival: { precio: 121 } })]).dificiles, 1);
 });

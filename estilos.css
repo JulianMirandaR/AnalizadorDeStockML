@@ -925,7 +925,7 @@ tbody tr:hover {
 #ini-anuncios[hidden], #ini-precios[hidden] { display: none; }
 #ini-precios h4 span { margin-left: 0.35rem; font-variant-numeric: tabular-nums; }
 @media (min-width: 641px) { #ini-precios li { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 5.5rem; } }
-#ini-anuncios > button { margin-top: 0.8rem; }
+#ini-anuncios > button, #ini-precios > button { margin-top: 0.8rem; }
 @media (min-width: 641px) { #ini-anuncios li { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 8rem; } }
 .ini-perdida { text-align: right; white-space: nowrap; }
 .ini-perdida b { color: #fca5a5; }

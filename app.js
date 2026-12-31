@@ -3379,12 +3379,15 @@ btnDownloadRestock.addEventListener('click', () => {
                     case 'bajar': return ev.estado === 'bajar';
                     case 'no': return ev.estado === 'no';
                     case 'ganamos': return ev.estado === 'ganamos';
+                    case 'dificiles': { const f = datosPrecio(it, ev); return !f.visto && !!casoDificil(f); }
                     case 'pendientes': return !esLista(it.sku);
                     case 'listas': return esLista(it.sku);
                     default: return true;
                 }
             })
-            .sort(comparador(selOrden.value));
+            .sort(vista === 'dificiles' && selOrden.value === 'prioridad'
+                ? (a, b) => (b.it.ventas || 0) - (a.it.ventas || 0) || b.it.stock - a.it.stock
+                : comparador(selOrden.value));
     }
 
     // Qué pide Mercado Libre para ganar la página de catálogo, y si se puede sin perder
@@ -3396,6 +3399,8 @@ btnDownloadRestock.addEventListener('click', () => {
         return `<div class="comp-sub comp-cat" title="${esc(c.mla)}, hoy a ${fmt$(c.precio)}"><i class="fa-solid fa-trophy"></i> Para ganar el catálogo: ${fmt$(c.para)}.${nota}</div>`;
     }
     function sugerenciaHtml(it, ev) {
+        const caso = it.costoIva != null && casoDificil(datosPrecio(it, ev));   // precios_hoy.js
+        if (caso) return `<span class="status-badge ${caso.tipo === 'solo' || caso.tipo === 'parejo' ? 'bg-warning' : 'bg-danger'}">${esc(caso.titulo)}</span><div class="comp-sub">${esc(caso.texto)}</div>`;
         switch (ev.estado) {
             case 'bajar':
                 return `<span class="status-badge bg-success">Bajar a ${fmt$(ev.objetivo)}</span>
@@ -4268,6 +4273,7 @@ btnDownloadRestock.addEventListener('click', () => {
             { titulo: 'Ganancia con precio sugerido', ancho: 14, fmt: MONEDA },
             { titulo: 'Mínimo sin perder', ancho: 14, fmt: MONEDA },
             { titulo: 'Para ganar el catálogo', ancho: 14, fmt: MONEDA },
+            { titulo: 'Si pierde: qué hacer', ancho: 24 }, { titulo: 'Detalle', ancho: 70 },
             { titulo: 'Origen comisión', ancho: 34 }, { titulo: 'Origen envío', ancho: 34 }
         ];
         const datosSku = filas.map(({ it, ev }) => {
@@ -4284,7 +4290,7 @@ btnDownloadRestock.addEventListener('click', () => {
                 ev.rival ? r0(it.precio - ev.rival.precio) : null,
                 ev.rival ? (it.precio - ev.rival.precio) / ev.rival.precio : null,
                 baja ? r0(ev.objetivo) : null, baja ? r0(ev.recibObjetivo) : null, baja ? r0(ev.margenObjetivo) : null,
-                r0(ev.piso), it.ganaCatalogo && !it.ganaCatalogo.gana ? r0(it.ganaCatalogo.para) : null, it.comFuente, it.envioFuente
+                r0(ev.piso), it.ganaCatalogo && !it.ganaCatalogo.gana ? r0(it.ganaCatalogo.para) : null, ...((c) => c ? [c.titulo, c.texto] : ['', ''])(it.costoIva != null && casoDificil(datosPrecio(it, ev))), it.comFuente, it.envioFuente
             ];
         });
         const wsSku = hoja(colSku, datosSku, filas.map(({ ev }) => colorFila(ev)));
@@ -4369,28 +4375,31 @@ btnDownloadRestock.addEventListener('click', () => {
             return true;
         } catch (e) { return false; }
     }
+    // Lo que necesita precios_hoy.js de cada SKU para decidir qué conviene hacer
+    function datosPrecio(it, ev) {
+        const r = ev.rival, v = (listas[cuentaDatos(it)] || {})[it.sku];
+        return {
+            sku: it.sku, desc: it.desc, mla: it.mla, esKit: it.esKit, stock: it.stock, ventas: it.ventas, precio: it.precio, margen: ev.margen, minimo: ev.piso, costo: ev.costo, neto: 1 - ev.com - ev.imp,
+            // Un competidor cargado a mano hace más de una semana no alcanza para avisar
+            rival: r && (r.deMl || (diasDesde(r.fecha) ?? 99) <= DIAS_MANUAL) ? { precio: r.precio, vendidas: r.vendidas || 0, gana: !!r.gana, manual: !r.deMl } : null,
+            comparados: ev.comps.filter(c => c.precio > 0 && !c.viejo).length, hasta: ev.podriaSubir || null,
+            bajarA: ev.estado === 'bajar' ? ev.objetivo : null, quedaria: ev.margenObjetivo, ganaCatalogo: !!(it.ganaCatalogo && it.ganaCatalogo.gana),
+            visto: !!v && v.precio === Math.round(it.precio)   // si el precio cambió, vuelve a avisar
+        };
+    }
+    // Los datos automáticos son siempre de la cuenta principal, aunque se esté mirando la otra
+    const cuentaDatos = (it) => it.costoIva !== undefined ? 'principal' : cuenta;
     // Aviso de Inicio (precios_hoy.js). Siempre es de la cuenta principal, la única con datos automáticos.
     function avisarPrecios() {
         const caja = $('ini-precios');
         if (!deApp || !deApp.competencia) { caja.hidden = true; return; }
-        const vistos = listas.principal || {};
-        pintarPreciosHoy(caja, itemsDeApp().map(it => {
-            const ev = evaluar(it), r = ev.rival, v = vistos[it.sku];
-            return {
-                sku: it.sku, desc: it.desc, mla: it.mla, esKit: it.esKit, stock: it.stock, ventas: it.ventas, precio: it.precio, margen: ev.margen, minimo: ev.piso, neto: 1 - ev.com - ev.imp,
-                // Un competidor cargado a mano hace más de una semana no alcanza para avisar
-                rival: r && (r.deMl || (diasDesde(r.fecha) ?? 99) <= DIAS_MANUAL) ? { precio: r.precio, vendidas: r.vendidas || 0, gana: !!r.gana, manual: !r.deMl } : null,
-                comparados: ev.comps.filter(c => c.precio > 0 && !c.viejo).length, hasta: ev.podriaSubir || null,
-                bajarA: ev.estado === 'bajar' ? ev.objetivo : null, quedaria: ev.margenObjetivo, ganaCatalogo: !!(it.ganaCatalogo && it.ganaCatalogo.gana),
-                visto: !!v && v.precio === Math.round(it.precio)   // si el precio cambió, vuelve a avisar
-            };
-        }), fmtFechaHora(deApp.competencia));
+        pintarPreciosHoy(caja, itemsDeApp().map(it => datosPrecio(it, evaluar(it))), fmtFechaHora(deApp.competencia));
     }
     $('ini-precios').addEventListener('click', (e) => {
-        const b = e.target.closest('button[data-sku]');
+        const b = e.target.closest('button[data-sku], button[data-ver]');
         if (!b) return;
         if (cuenta !== 'principal') setCuenta('principal');
-        inBuscar.value = b.dataset.sku; selVista.value = 'todos';
+        inBuscar.value = b.dataset.sku || ''; selVista.value = b.dataset.ver || 'todos'; selOrden.value = 'prioridad';
         if (items.length) render();
         irASeccion('competencia');
         resultsPanel.scrollIntoView();

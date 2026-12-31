@@ -3,7 +3,9 @@
 const db = require('./db');
 
 const IVA = 1.21;
-const COMISION = 0.15; // comisión aproximada, para avisar cuando el precio no alcanza a cubrirla
+const POCO = 0.1; // menos de esta parte del precio se considera poca ganancia
+// Fracción del precio que se va en impuestos retenidos y en cupones que paga el vendedor. Se cambia en la pantalla.
+const CARGOS = { impuestos: 0.031, cupones: 0 };
 // iva: si al precio de la lista hay que sumarle el IVA. reglas: si necesita descuentos para poder calcular el costo.
 const PROVEEDORES = {
     stock: { nombre: 'Stock del sistema', iva: true, reglas: false },
@@ -87,7 +89,8 @@ function cruzar(pubs, listas) {
     };
     return pubs.map(p => {
         if (!p.sku) return { falta: 'Sin SKU' };
-        const s = partirSku(p.sku), partes = s.codigo.split('@').filter(Boolean);
+        const s = partirSku(p.sku), partes = s.codigo.split('@').filter(q => clave(q));
+        if (!partes.length) return { falta: 'Sin SKU' };
         const r = partes.map(buscar), mal = r.find(x => x.falta);
         if (mal) return { falta: mal.falta };
         const unidades = r.map(x => costoDe(x.prov, x.fila, reglas[x.prov]));
@@ -101,12 +104,19 @@ function cruzar(pubs, listas) {
 }
 
 // Una diferencia enorme casi siempre es un código o una cantidad mal emparejados, no una ganancia o pérdida real
-function grupoDe(precio, x) {
+// Lo que queda de una venta de una unidad, con IVA incluido (igual que el costo y el precio)
+function ganancia(p, costo, cargos) {
+    if (!(p.precio > 0) || costo == null || p.comision == null || p.envio == null) return null;
+    const parte = p.comision + (p.cuotas || 0) + cargos.impuestos + cargos.cupones, fijo = (p.cargoFijo || 0) + p.envio;
+    return { cargos: Math.round(p.precio * parte + fijo), queda: Math.round(p.precio * (1 - parte) - fijo - costo), minimo: parte < 0.95 ? Math.ceil((costo + fijo) / (1 - parte)) : null };
+}
+function grupoDe(precio, x, g) {
     if (x.falta) return 'sin';
     if (!(precio > 0)) return 'sin';
     if (precio < x.costo / 3 || precio > x.costo * 6) return 'dudoso';
-    if (precio < x.costo) return 'bajo';
-    return precio * (1 - COMISION) < x.costo ? 'justo' : 'bien';
+    if (precio < x.costo) return 'pierde';
+    if (!g) return 'medir';
+    return g.queda < 0 ? 'pierde' : g.queda < precio * POCO ? 'poco' : 'bien';
 }
 
 const invalido = (m) => Object.assign(new Error(m), { validacion: true });
@@ -119,6 +129,11 @@ function validarReglas(r) {
 function validarFilas(filas) {
     if (!Array.isArray(filas) || !filas.length || filas.length > 200000) throw invalido('El archivo no tiene productos');
     return filas.filter(Array.isArray).map(f => [String(f[0]).trim().slice(0, 60), Number(f[1]) || 0, String(f[2] || '').slice(0, 40), String(f[3] || '').slice(0, 90)]).filter(f => f[0]);
+}
+function validarCargos(c) {
+    const parte = (x) => typeof x === 'number' && x >= 0 && x <= 0.5;
+    if (!c || !parte(c.impuestos) || !parte(c.cupones)) throw invalido('Los porcentajes tienen que estar entre 0 y 50');
+    return { impuestos: c.impuestos, cupones: c.cupones };
 }
 // Qué cambió contra la lista anterior
 function comparar(antes, ahora) {
@@ -148,21 +163,26 @@ async function guardarLista(prov, archivo, crudas, confirmar) {
 const guardarReglas = async (prov, reglas) => db.q(`insert into listas_costos (proveedor, reglas) values ($1, $2::jsonb)
     on conflict (proveedor) do update set reglas = excluded.reglas`, [prov, JSON.stringify(validarReglas(reglas))]);
 
-const CAMPOS = ['mla', 'sku', 'titulo', 'precio', 'stock', 'grupo', 'prov', 'unidad', 'cant', 'costo', 'falta', 'detalle'];
+const guardarCargos = async (c) => db.q(`insert into listas_costos (proveedor, reglas) values ('cargos', $1::jsonb)
+    on conflict (proveedor) do update set reglas = excluded.reglas`, [JSON.stringify(validarCargos(c))]);
+
+const CAMPOS = ['mla', 'sku', 'titulo', 'precio', 'stock', 'grupo', 'prov', 'unidad', 'cant', 'costo', 'falta', 'detalle', 'comision', 'cuotas', 'envio', 'cargos', 'queda', 'minimo'];
 async function listar(uid) {
     const [listas, pubs] = await Promise.all([
         db.q('select proveedor, archivo, subida, filas, reglas, cambio from listas_costos'),
-        db.q(`select mla, sku, titulo, precio::float as precio, coalesce(stock, 0) as stock from publicaciones where uid = $1 and estado = 'active' order by mla`, [uid])
+        db.q(`select mla, sku, titulo, precio::float as precio, coalesce(stock, 0) as stock, comision::float as comision, cuotas::float as cuotas, cargo_fijo::float as "cargoFijo", envio::float as envio from publicaciones where uid = $1 and estado = 'active' order by mla`, [uid])
     ]);
-    const r = cruzar(pubs, listas);
+    const cargos = { ...CARGOS, ...(listas.find(l => l.proveedor === 'cargos') || {}).reglas };
+    const r = cruzar(pubs, listas), g = pubs.map((p, i) => ganancia(p, r[i].costo, cargos));
     return {
+        cargos, poco: POCO,
         listas: Object.entries(PROVEEDORES).map(([id, p]) => {
             const l = listas.find(x => x.proveedor === id) || {};
             return { id, nombre: p.nombre, conReglas: p.reglas, reglas: l.reglas || null, archivo: l.archivo || null, subida: l.subida || null, productos: (l.filas || []).length, cambio: l.cambio || null, usadas: r.filter(x => x.prov === id).length };
         }),
         campos: CAMPOS,
-        filas: pubs.map((p, i) => { const x = { ...p, ...r[i], grupo: grupoDe(p.precio, r[i]) }; return CAMPOS.map(c => x[c] == null ? null : x[c]); })
+        filas: pubs.map((p, i) => { const x = { ...p, ...r[i], ...g[i], grupo: grupoDe(p.precio, r[i], g[i]) }; return CAMPOS.map(c => x[c] == null ? null : x[c]); })
     };
 }
 
-module.exports = { PROVEEDORES, COMISION, preparar, costoDe, unidadesTitulo, partirSku, cruzar, grupoDe, guardarLista, guardarReglas, listar };
+module.exports = { PROVEEDORES, CARGOS, ganancia, guardarCargos, preparar, costoDe, unidadesTitulo, partirSku, cruzar, grupoDe, guardarLista, guardarReglas, listar };

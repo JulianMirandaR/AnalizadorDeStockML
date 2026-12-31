@@ -20,7 +20,7 @@ function mlSimulado() {
     const resp = (status, data) => ({ ok: status < 400, status, json: async () => data });
     M.item = (uid, id, extra = {}) => {
         M.items[id] = { uid, id, title: 'Cubierta ' + id, price: 100, available_quantity: 5, status: 'active', listing_type_id: 'gold_special',
-            pictures: [1, 2, 3, 4, 5], health: 0.9, tags: [], date_created: haceDias(400), permalink: 'https://x/' + id,
+            pictures: [1, 2, 3, 4, 5], health: 0.9, tags: [], date_created: haceDias(400), category_id: 'MLA22195', shipping: { free_shipping: true }, envio: 10, permalink: 'https://x/' + id,
             attributes: [{ id: 'SELLER_SKU', value_name: 'SKU-' + id }], ...extra };
     };
     global.fetch = async (url, op = {}) => {
@@ -57,6 +57,12 @@ function mlSimulado() {
         if ((m = p.match(/^\/items\/(\w+)\/sale_price$/))) { const i = M.items[m[1]]; return resp(200, i.promo ? { amount: i.promo, regular_amount: i.price } : { amount: i.price, regular_amount: null }); }
         if ((m = p.match(/^\/items\/(\w+)\/visits\/time_window$/))) return m[1] in M.visitas ? resp(200, { total_visits: M.visitas[m[1]] }) : resp(200, { total_visits: 0 });
         if ((m = p.match(/^\/items\/(\w+)$/))) return M.items[m[1]] ? resp(200, M.items[m[1]]) : resp(404, {});
+        // Comisión 13%; Premium suma cuotas: 12,9%, o 8,5% con el plan de 3
+        if (p === '/sites/MLA/listing_prices') {
+            const c = q.get('listing_type_id') !== 'gold_pro' ? 0 : q.get('tags') === '3x_campaign' ? 8.5 : 12.9;
+            return resp(200, { listing_type_id: q.get('listing_type_id'), sale_fee_details: { percentage_fee: 13 + c, financing_add_on_fee: c, fixed_fee: 0 } });
+        }
+        if (p.endsWith('/shipping_options/free')) { const i = M.items[q.get('item_id')]; return i && i.envio != null ? resp(200, { coverage: { all_country: { list_cost: i.envio } } }) : resp(404, {}); }
         if (p === '/orders/search') {
             const a = new Date(q.get('order.date_created.from')), b = new Date(q.get('order.date_created.to')), o = Number(q.get('offset'));
             const l = M.ordenes[uid].filter(x => new Date(x.date_created) >= a && new Date(x.date_created) <= b);

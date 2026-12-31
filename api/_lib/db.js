@@ -30,6 +30,10 @@ const ESQUEMA = [
         etiquetas text[] not null default '{}', creada timestamptz, link text,
         visitas30 int, visitas_fecha timestamptz, actualizada timestamptz not null)`,
     `create index if not exists publicaciones_uid on publicaciones (uid, estado)`,
+    // Lo que cobra ML en cada publicación: comisión y cuotas (fracción del precio), cargo fijo y envío
+    `alter table publicaciones add column if not exists categoria text, add column if not exists envio_gratis boolean,
+        add column if not exists comision numeric, add column if not exists cuotas numeric, add column if not exists cargo_fijo numeric,
+        add column if not exists envio numeric, add column if not exists envio_fecha timestamptz`,
     // Solo se guarda una fila cuando algo cambió: así la base no crece 9.000 filas por día
     `create table if not exists cambios (
         id bigserial primary key, fecha timestamptz not null default now(), uid bigint not null, mla text not null,

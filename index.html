@@ -152,7 +152,7 @@
         <div id="tab-costos" class="tab-content">
             <header class="ini-cabecera">
                 <h1>Costos</h1>
-                <p>Subí los Excel de tus proveedores y mirá qué publicaciones venden por debajo del costo. No cambia nada en Mercado Libre.</p>
+                <p>Subí los Excel de tus proveedores y mirá cuánto te queda en cada venta. No cambia nada en Mercado Libre.</p>
             </header>
             <div id="co-aviso" class="ini-aviso" role="status"></div>
             <div id="co-contenido" class="sv-contenido" hidden>
@@ -164,6 +164,7 @@
                 </div>
                 <div id="co-listas" class="co-listas"></div>
                 <div id="co-resultado" class="sv-contenido">
+                    <p id="co-cargos" class="co-cargos"></p>
                     <div id="co-grupos" class="sv-grupos" role="group" aria-label="Filtrar por resultado"></div>
                     <div class="sv-filtros">
                         <label class="sv-buscar">Buscar<input type="search" id="co-buscar" placeholder="SKU, título o MLA" autocomplete="off"></label>
@@ -173,7 +174,7 @@
                     </div>
                     <p id="co-cantidad" class="sv-cantidad" aria-live="polite"></p>
                     <div class="table-container sv-tabla" tabindex="0" role="region" aria-label="Costos de las publicaciones">
-                        <table><thead><tr><th>Publicación</th><th>Proveedor</th><th class="sv-num">Costo con IVA</th><th class="sv-num">Precio</th><th class="sv-num">Diferencia</th><th class="sv-num">Stock</th></tr></thead><tbody id="co-filas"></tbody></table>
+                        <table><thead><tr><th>Publicación</th><th>Proveedor</th><th class="sv-num">Costo con IVA</th><th class="sv-num">Precio</th><th class="sv-num">Cargos de la venta</th><th class="sv-num">Te queda</th><th class="sv-num">Stock</th></tr></thead><tbody id="co-filas"></tbody></table>
                     </div>
                     <button type="button" id="co-mas" class="sv-boton">Mostrar más</button>
                 </div>

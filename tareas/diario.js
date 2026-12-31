@@ -13,10 +13,11 @@ const CFG = {
     diasRepaso: 15,          // después se releen los últimos días (cancelaciones, devoluciones)
     diasSinVentas: 90,
     visitasPorCorrida: 4000, // las visitas se piden de a una: se van rotando
+    enviosPorCorrida: 2500,  // las que no tienen envío medido van todas; el resto se va rotando
     pocasFotos: 4,
     esperaBase: 1000
 };
-const ATRIBUTOS = 'id,title,price,original_price,available_quantity,status,listing_type_id,catalog_product_id,pictures,video_id,health,tags,date_created,permalink,seller_custom_field,attributes,variations';
+const ATRIBUTOS = 'id,title,price,original_price,available_quantity,status,listing_type_id,catalog_product_id,pictures,video_id,health,tags,date_created,permalink,seller_custom_field,attributes,variations,category_id,shipping';
 const espera = (ms) => new Promise(r => setTimeout(r, ms));
 const lotes = (a, n) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
 
@@ -84,7 +85,8 @@ async function leerPublicaciones(pedir, ids) {
             precio: venta ? venta.amount : it.price, precio_lista: (venta ? venta.regular_amount : it.original_price) || null,
             stock: it.available_quantity ?? null, estado: it.status, tipo: it.listing_type_id, catalogo: it.catalog_product_id || null,
             fotos: (it.pictures || []).length, tiene_video: !!it.video_id, salud: it.health ?? null,
-            etiquetas: it.tags || [], creada: it.date_created || null, link: it.permalink || null
+            etiquetas: it.tags || [], creada: it.date_created || null, link: it.permalink || null,
+            categoria: it.category_id || null, envio_gratis: !!(it.shipping && it.shipping.free_shipping)
         });
     });
     return filas;
@@ -102,15 +104,15 @@ async function guardarPublicaciones(uid, filas) {
                 ('stock', p.stock::text, n.stock::text), ('estado', p.estado, n.estado)) as c(campo, antes, despues)
             where c.antes is distinct from c.despues`, [uid, datos]);
         await db.q(`insert into publicaciones (mla, uid, sku, titulo, precio, precio_lista, stock, estado, tipo, catalogo, fotos,
-                tiene_video, salud, etiquetas, creada, link, actualizada)
+                tiene_video, salud, etiquetas, creada, link, categoria, envio_gratis, actualizada)
             select mla, $1, sku, titulo, precio, precio_lista, stock, estado, tipo, catalogo, fotos, tiene_video, salud,
-                array(select jsonb_array_elements_text(etiquetas)), creada, link, now()
+                array(select jsonb_array_elements_text(etiquetas)), creada, link, categoria, envio_gratis, now()
             from jsonb_to_recordset($2::jsonb) as n(mla text, sku text, titulo text, precio numeric, precio_lista numeric, stock int,
-                estado text, tipo text, catalogo text, fotos int, tiene_video boolean, salud numeric, etiquetas jsonb, creada timestamptz, link text)
+                estado text, tipo text, catalogo text, fotos int, tiene_video boolean, salud numeric, etiquetas jsonb, creada timestamptz, link text, categoria text, envio_gratis boolean)
             on conflict (mla) do update set uid = excluded.uid, sku = excluded.sku, titulo = excluded.titulo, precio = excluded.precio,
                 precio_lista = excluded.precio_lista, stock = excluded.stock, estado = excluded.estado, tipo = excluded.tipo,
                 catalogo = excluded.catalogo, fotos = excluded.fotos, tiene_video = excluded.tiene_video, salud = excluded.salud,
-                etiquetas = excluded.etiquetas, creada = excluded.creada, link = excluded.link, actualizada = excluded.actualizada`, [uid, datos]);
+                etiquetas = excluded.etiquetas, creada = excluded.creada, link = excluded.link, categoria = excluded.categoria, envio_gratis = excluded.envio_gratis, actualizada = excluded.actualizada`, [uid, datos]);
     }
 }
 
@@ -174,6 +176,45 @@ async function leerVisitas(pedir, uid) {
     return { pedidas: pend.length, leidas };
 }
 
+// Comisión y costo de las cuotas. Dependen de la categoría, el tipo de publicación y el plan de cuotas, así que
+// se pregunta una vez por combinación. El cargo fijo cambia según el precio: por eso los precios bajos van por tramo.
+async function leerComisiones(pedir, uid) {
+    const combos = await db.q(`select categoria, tipo, coalesce((select min(e) from unnest(etiquetas) e where e ~ '^[0-9]+x_campaign$'), '') as plan,
+            least(floor(precio / 5000), 12)::int as tramo, max(precio)::float as precio, array_agg(mla) as mlas
+        from publicaciones where uid = $1 and estado = 'active' and categoria is not null and precio > 0 group by 1, 2, 3, 4`, [uid]);
+    const filas = [];
+    await ml.mapLimit(combos, CFG.paralelo, async (c) => {
+        const r = await pedir('/sites/MLA/listing_prices?' + new URLSearchParams({ price: String(c.precio), category_id: c.categoria, listing_type_id: c.tipo, currency_id: 'ARS', ...(c.plan ? { tags: c.plan } : {}) }));
+        const d = Array.isArray(r.data) ? r.data.find(x => x.listing_type_id === c.tipo) : r.data, det = d && d.sale_fee_details;
+        if (!r.ok || !det || det.percentage_fee == null) return;
+        const cuotas = det.financing_add_on_fee || 0;
+        c.mlas.forEach(mla => filas.push({ mla, comision: (det.percentage_fee - cuotas) / 100, cuotas: cuotas / 100, fijo: det.fixed_fee || 0 }));
+    });
+    for (const lote of lotes(filas, 2000)) await db.q(`update publicaciones p set comision = round(n.comision, 5), cuotas = round(n.cuotas, 5), cargo_fijo = n.fijo
+        from jsonb_to_recordset($1::jsonb) as n(mla text, comision numeric, cuotas numeric, fijo numeric) where p.mla = n.mla`, [JSON.stringify(lote)]);
+    return filas.length;
+}
+
+// Envío gratis que paga el vendedor por una unidad
+async function leerEnvios(pedir, uid) {
+    await db.q(`update publicaciones set envio = 0, envio_fecha = now() where uid = $1 and estado = 'active' and envio_gratis = false`, [uid]);
+    const pend = await db.q(`select mla from publicaciones where uid = $1 and estado = 'active' and envio_gratis and envio_fecha is null
+        union all (select mla from publicaciones where uid = $1 and estado = 'active' and envio_gratis and envio_fecha < now() - interval '20 hours' order by envio_fecha, mla limit $2)`, [uid, CFG.enviosPorCorrida]);
+    let leidos = 0;
+    for (const lote of lotes(pend, 200)) {
+        const filas = [];
+        await ml.mapLimit(lote, CFG.paralelo, async ({ mla }) => {
+            const r = await pedir(`/users/${uid}/shipping_options/free?item_id=${mla}`), c = r.ok && r.data && r.data.coverage && r.data.coverage.all_country;
+            if (c && c.list_cost != null) filas.push({ mla, v: c.list_cost });
+        });
+        if (filas.length) await db.q(`update publicaciones p set envio = n.v, envio_fecha = now()
+            from jsonb_to_recordset($1::jsonb) as n(mla text, v numeric) where p.mla = n.mla`, [JSON.stringify(filas)]);
+        leidos += filas.length;
+        if (!filas.length) break;
+    }
+    return { pedidos: pend.length, leidos };
+}
+
 // Se compara contra todas las cuentas, pero cada una guarda solo sus avisos
 async function buscarPreciosRaros(uid) {
     const filas = await db.q(`select mla, uid, sku, titulo, precio::float as precio from publicaciones where estado = 'active'`);
@@ -234,6 +275,12 @@ async function correrCuenta(uid, avisar, forzar) {
         avisar(`${filas.length} publicaciones leídas`);
         detalle.ventas = await leerVentas(pedir, uid, Date.now());
         avisar('ventas leídas');
+        detalle.comisiones = await leerComisiones(pedir, uid);
+        const e = await leerEnvios(pedir, uid);
+        detalle.envios = e.leidos;
+        if (e.leidos < e.pedidos * 0.95) avisos.push(`faltó el costo de envío de ${e.pedidos - e.leidos} publicaciones`);
+        if (detalle.comisiones < filas.length * 0.95) avisos.push(`faltó la comisión de ${filas.length - detalle.comisiones} publicaciones`);
+        avisar('comisiones y envíos leídos');
         const v = await leerVisitas(pedir, uid);
         detalle.visitas = v.leidas;
         if (v.leidas < v.pedidas) avisos.push(`faltaron visitas de ${v.pedidas - v.leidas} publicaciones`);

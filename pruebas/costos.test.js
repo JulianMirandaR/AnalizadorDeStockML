@@ -42,8 +42,12 @@ test('cruza por SKU, prefijo de marca y kits, y no adivina', () => {
     const r = C.cruzar(pubs, l);
     assert.deepEqual(r.map(x => x.falta || [x.prov, x.cant, x.costo]), [['etman', 1, 1307], ['etman', 1, 871], ['etman', 1, 871], ['etman', 2, 1089], ['stock', 4, 484], ['asicha', 1, 50], ['etman', 1, 272],
         'Código repetido', 'Sin lista', 'Sin lista', ['stock', 1, 242], 'Sin SKU']);
+    assert.deepEqual(C.cruzar([pub(' '), pub('@'), pub('-')], l).map(x => x.falta), ['Sin SKU', 'Sin SKU', 'Sin SKU']);
     assert.equal(C.cruzar([pub('617-BD-1')], [lista('etman', l[0].filas)])[0].falta, 'Faltan los descuentos');
-    assert.deepEqual([90, 110, 200, 700, 30].map(p => C.grupoDe(p, { costo: 100 })), ['bajo', 'justo', 'bien', 'dudoso', 'dudoso']);
+    const cargos = { impuestos: 0.03, cupones: 0.02 }, g = (precio, x) => C.ganancia({ precio, comision: 0.13, cuotas: 0.07, cargoFijo: 0, envio: 10, ...x }, 100, cargos);
+    assert.deepEqual(g(200), { cargos: 60, queda: 40, minimo: 147 }); assert.equal(g(200, { envio: null }), null); assert.equal(g(147).queda, 0);
+    assert.deepEqual([90, 140, 150, 200, 700, 30].map(p => C.grupoDe(p, { costo: 100 }, g(p))), ['pierde', 'pierde', 'poco', 'bien', 'dudoso', 'dudoso']);
+    assert.equal(C.grupoDe(200, { costo: 100 }, null), 'medir');
 });
 test('subir, reemplazar, pedir confirmación si parece otro archivo y proteger el acceso', async () => {
     await baseNueva();
@@ -51,7 +55,7 @@ test('subir, reemplazar, pedir confirmación si parece otro archivo y proteger e
     const filas = Array.from({ length: 10 }, (_, i) => ['A' + i, 100, '', 'P']), subir = (f, x) => pedir({ cuerpo: { proveedor: 'stock', archivo: 'a.xlsx', filas: f, ...x } });
     assert.equal((await subir(filas)).cuerpo.guardada, 10);
     let d = (await pedir()).cuerpo, f = Object.fromEntries(d.campos.map((c, i) => [c, d.filas[0][i]]));
-    assert.deepEqual([f.costo, f.grupo, f.prov], [121, 'bajo', 'stock']);
+    assert.deepEqual([f.costo, f.grupo, f.prov], [121, 'pierde', 'stock']);
     const r = (await subir(filas.map(x => [x[0], 110, '', 'P']))).cuerpo; assert.equal(r.cambio.suben, 10);
     assert.match((await subir(filas.slice(0, 3))).cuerpo.confirmar, /3 productos/);
     assert.equal((await pedir()).cuerpo.listas[0].productos, 10);
@@ -60,5 +64,7 @@ test('subir, reemplazar, pedir confirmación si parece otro archivo y proteger e
     assert.deepEqual((await pedir()).cuerpo.listas.find(x => x.id === 'etman').reglas, REGLAS);
     assert.equal((await pedir({ cuerpo: { proveedor: 'etman', reglas: { factores: ['a'], extra: 1, marcas: [] } } })).estado, 400);
     assert.equal((await pedir({ cuerpo: { proveedor: 'constructor', filas } })).estado, 400);
+    assert.equal((await pedir({ cuerpo: { cargos: { impuestos: 0.04, cupones: 0.01 } } })).estado, 200); assert.deepEqual((await pedir()).cuerpo.cargos, { impuestos: 0.04, cupones: 0.01 });
+    assert.equal((await pedir({ cuerpo: { cargos: { impuestos: 3, cupones: 0 } } })).estado, 400);
     assert.equal((await pedir({ sin: true })).estado, 401); assert.equal((await pedir({ uid: 999, cuerpo: { proveedor: 'stock', filas } })).estado, 401);
 });

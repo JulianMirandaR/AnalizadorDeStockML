@@ -92,3 +92,18 @@ test('en GitHub la conexión la renueva la página, sin devolver el token', asyn
         assert.ok(M.pagina.every(r => r.cuerpo === '{"ok":true}'));
     } finally { delete process.env.PAGINA; }
 });
+
+test('guarda comisión, cuotas y envío de cada publicación', async () => {
+    await baseNueva(); const M = mlSimulado();
+    await cuentas.guardar({ user_id: 100, access_token: 'at-100', refresh_token: '100:rt0', expires_in: 21600 }, 'C');
+    await cuentas.guardar({ user_id: 200, access_token: 'at-200', refresh_token: '200:rt0', expires_in: 21600 }, 'D'); M.item(200, 'MLA9');
+    M.item(100, 'MLA1'); M.item(100, 'MLA2', { listing_type_id: 'gold_pro', envio: 25 });
+    M.item(100, 'MLA3', { listing_type_id: 'gold_pro', tags: ['3x_campaign'] }); M.item(100, 'MLA4', { shipping: { free_shipping: false } });
+    const ver = () => db.q('select mla, comision::float as c, cuotas::float as q, envio::float as e from publicaciones where uid = 100 order by mla').then(l => l.map(x => [x.c, x.q, x.e]));
+    await correr({ log: () => {} });
+    assert.deepEqual(await ver(), [[0.13, 0, 10], [0.13, 0.129, 25], [0.13, 0.085, 10], [0.13, 0, 0]]);
+    // Si ML deja de informar el envío, se conserva el último conocido
+    M.items.MLA2.envio = null; await db.q("update publicaciones set envio_fecha = now() - interval '3 days'");
+    await correr({ log: () => {}, forzar: true });
+    assert.equal((await ver())[1][2], 25);
+});

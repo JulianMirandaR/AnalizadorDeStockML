@@ -940,3 +940,9 @@ tbody tr:hover {
 .co-reglas p { font-size: 0.95rem; text-align: left; }
 .co-reglas .swal2-input { width: 100%; margin: 0.35rem 0 0; font-size: 1rem; }
 @media (max-width: 640px) { .co-zona { grid-template-columns: 1fr; } }
+.co-cargos { font-size: 0.93rem; color: var(--text-secondary); }
+.co-cargos button { padding: 0; border: 0; background: none; color: #93c5fd; font: inherit; text-decoration: underline; cursor: pointer; }
+.co-cargos button:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
+#tab-costos .sv-tabla table { min-width: 960px; }
+#tab-costos .sv-prod { min-width: 200px; }
+#tab-costos .co-prov { min-width: 150px; }

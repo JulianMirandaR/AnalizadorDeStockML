@@ -37,13 +37,14 @@
     const plata = (x) => x == null ? '—' : (x < 0 ? '−' : '') + '$ ' + Math.abs(Math.round(x)).toLocaleString('es-AR');
     const POR_PAGINA = 100;
     const GRUPOS = {
-        bajo: ['Por debajo del costo', 'El precio no paga el producto'],
-        justo: ['No cubre la comisión', 'Con un 15% de comisión, pierde'],
+        pierde: ['Pierde plata', 'No cubre el costo y los cargos'],
+        poco: ['Gana poco', 'Queda menos del 10% del precio'],
         dudoso: ['Para revisar', 'Diferencia enorme: puede ser el código o la cantidad'],
-        bien: ['Por encima', 'Falta descontar envío y cuotas'],
+        bien: ['Gana bien', 'Queda 10% del precio o más'],
+        medir: ['Falta medir', 'Se completa en la próxima revisión diaria'],
         sin: ['Sin costo', 'No está en ninguna lista']
     };
-    let filas = [], listas = [], grupo = '', visibles = POR_PAGINA, cargada = false, cuenta = '', ocupado = false;
+    let filas = [], listas = [], cargos = null, grupo = '', visibles = POR_PAGINA, cargada = false, cuenta = '', ocupado = false;
     const link = (f) => `https://articulo.mercadolibre.com.ar/${f.mla.replace(/^MLA/, 'MLA-')}`;
     const nombreProv = (id) => (listas.find(l => l.id === id) || {}).nombre || '';
     const pct = (x) => (x * 100).toLocaleString('es-AR', { maximumFractionDigits: 1 }) + '%';
@@ -53,7 +54,7 @@
         return filas.filter(f => (sinGrupo || !grupo || f.grupo === grupo) && (!prov || f.prov === prov) && (!q || `${f.sku || ''} ${f.titulo || ''} ${f.mla}`.toLowerCase().includes(q)));
     }
     const orden = Object.keys(GRUPOS);
-    const ordenar = (l) => [...l].sort((a, b) => orden.indexOf(a.grupo) - orden.indexOf(b.grupo) || (a.costo ? a.precio / a.costo : 0) - (b.costo ? b.precio / b.costo : 0));
+    const ordenar = (l) => [...l].sort((a, b) => orden.indexOf(a.grupo) - orden.indexOf(b.grupo) || (a.queda == null ? 0 : a.queda / a.precio) - (b.queda == null ? 0 : b.queda / b.precio));
 
     const textoCambio = (c) => !c ? '' : !c.suben && !c.bajan ? 'Sin cambios de precio' : [c.suben && `${n(c.suben)} subieron (${pct(c.subeMediana)} típico)`, c.bajan && `${n(c.bajan)} bajaron (${pct(c.bajaMediana)} típico)`].filter(Boolean).join(' · ');
     function pintarListas() {
@@ -64,7 +65,9 @@
                 : '<small>Todavía no subiste esta lista</small>'}${l.conReglas ? `<button type="button" class="sv-boton" data-reglas="${esc(l.id)}">${l.reglas ? 'Ver descuentos' : 'Cargar descuentos'}</button>` : ''}</div>`;
         }).join('');
     }
+    const detalleCargos = (f) => [f.comision != null && `Comisión ${pct(f.comision)}`, f.cuotas > 0 && `Cuotas ${pct(f.cuotas)}`, f.envio > 0 && `Envío ${plata(f.envio)}`].filter(Boolean).map(t => `<small>${esc(t)}</small>`).join('');
     function pintar() {
+        $('co-cargos').innerHTML = `Además de la comisión, las cuotas y el envío de cada publicación, se descuenta ${esc(pct(cargos.impuestos))} de impuestos retenidos y ${esc(pct(cargos.cupones))} de cupones. <button type="button">Cambiar</button>`;
         const base = filtradas(true), c = {};
         base.forEach(f => { c[f.grupo] = (c[f.grupo] || 0) + 1; });
         if (grupo && !c[grupo]) grupo = '';
@@ -76,8 +79,9 @@
             <td class="co-prov">${f.falta ? `<span class="sv-tenue">${esc(f.falta)}</span>` : `${esc(nombreProv(f.prov))}<small>${esc(f.detalle)}</small>`}</td>
             <td class="sv-num">${plata(f.costo)}${f.cant > 1 ? `<small>${n(f.cant)} × ${plata(f.unidad)}</small>` : ''}</td>
             <td class="sv-num">${plata(f.precio)}</td>
-            <td class="sv-num${f.costo != null && f.precio < f.costo ? ' co-mal' : ''}">${f.costo == null ? '—' : plata(f.precio - f.costo)}${f.costo ? `<small>${pct(f.precio / f.costo - 1)}</small>` : ''}</td>
-            <td class="sv-num">${n(f.stock)}</td></tr>`).join('') || '<tr><td colspan="6" class="sv-vacio">No hay publicaciones con estos filtros.</td></tr>';
+            <td class="sv-num">${plata(f.cargos)}${detalleCargos(f)}</td>
+            <td class="sv-num${f.queda < 0 ? ' co-mal' : ''}">${plata(f.queda)}${f.queda == null ? '' : `<small>${pct(f.queda / f.precio)} del precio</small>${f.queda < 0 && f.minimo ? `<small>No pierde desde ${plata(f.minimo)}</small>` : ''}`}</td>
+            <td class="sv-num">${n(f.stock)}</td></tr>`).join('') || '<tr><td colspan="7" class="sv-vacio">No hay publicaciones con estos filtros.</td></tr>';
         $('co-cantidad').textContent = l.length > visibles ? `Mostrando ${n(visibles)} de ${n(l.length)}` : `${n(l.length)} ${l.length === 1 ? 'publicación' : 'publicaciones'}`;
         $('co-mas').hidden = l.length <= visibles;
         $('co-excel').disabled = !l.length;
@@ -98,7 +102,7 @@
         if (!r.ok) { cargada = false; return avisar(d.error || 'No se pudieron cargar los costos.'); }
         if (!d.activa) return avisar('La actualización diaria todavía no está activada.');
         filas = d.filas.map(v => Object.fromEntries(d.campos.map((c, i) => [c, v[i]])));
-        listas = d.listas; cuenta = d.cuenta; visibles = POR_PAGINA;
+        listas = d.listas; cargos = d.cargos; cuenta = d.cuenta; visibles = POR_PAGINA;
         $('co-cuenta').innerHTML = d.cuentas.map(c => `<option value="${esc(c.uid)}"${c.uid === d.cuenta ? ' selected' : ''}>${esc(c.nick || c.uid)}</option>`).join('');
         $('co-cuenta-campo').hidden = d.cuentas.length < 2;
         const prov = $('co-prov').value;
@@ -167,12 +171,26 @@
         if (s.isConfirmed) await cargar(cuenta, true);
     }
 
+    async function editarCargos() {
+        const ver = (x) => String(Math.round(x * 1e4) / 100).replace('.', ',');
+        const s = await Swal.fire({
+            title: 'Otros descuentos de cada venta', customClass: { popup: 'co-reglas' }, showCancelButton: true, confirmButtonText: 'Guardar', cancelButtonText: 'Cancelar', focusConfirm: false,
+            html: `<p>Son porcentajes del precio y se aplican a todas las publicaciones.</p><label for="co-c-imp">Impuestos retenidos (%)</label><input id="co-c-imp" class="swal2-input" inputmode="decimal" value="${ver(cargos.impuestos)}"><label for="co-c-cup">Cupones que pagás vos, en promedio (%)</label><input id="co-c-cup" class="swal2-input" inputmode="decimal" value="${ver(cargos.cupones)}">`,
+            preConfirm: async () => {
+                const [impuestos, cupones] = ['co-c-imp', 'co-c-cup'].map(i => $(i).value.trim() ? Math.round(aNumero($(i).value) * 100) / 1e4 : 0);
+                if (![impuestos, cupones].every(x => x >= 0 && x <= 0.5)) return Swal.showValidationMessage('Escribí porcentajes entre 0 y 50, por ejemplo 3,1');
+                try { return await enviar({ cargos: { impuestos, cupones } }); } catch (e) { Swal.showValidationMessage(e.message); }
+            }
+        });
+        if (s.isConfirmed) await cargar(cuenta, true);
+    }
+
     function excel() {
         const ws = XLSX.utils.json_to_sheet(ordenar(filtradas()).map(f => ({
             SKU: f.sku || '', Publicación: f.mla, Título: f.titulo, Estado: GRUPOS[f.grupo][0], Proveedor: f.falta || nombreProv(f.prov), 'Producto del proveedor': f.detalle || '',
-            'Costo unitario c/IVA': f.unidad ?? '', Cantidad: f.cant ?? '', 'Costo total c/IVA': f.costo ?? '', 'Precio ML': f.precio ?? '', Diferencia: f.costo == null ? '' : Math.round(f.precio - f.costo), Stock: f.stock, Link: link(f)
+            'Costo unitario c/IVA': f.unidad ?? '', Cantidad: f.cant ?? '', 'Costo total c/IVA': f.costo ?? '', 'Precio ML': f.precio ?? '', 'Comisión %': f.comision == null ? '' : +(f.comision * 100).toFixed(2), 'Cuotas %': f.cuotas == null ? '' : +(f.cuotas * 100).toFixed(2), Envío: f.envio ?? '', 'Total de cargos': f.cargos ?? '', 'Te queda': f.queda ?? '', '% del precio': f.queda == null ? '' : +(f.queda / f.precio * 100).toFixed(1), 'Precio para no perder': f.minimo ?? '', Stock: f.stock, Link: link(f)
         })));
-        ws['!cols'] = [20, 16, 55, 22, 20, 45, 18, 10, 18, 14, 14, 8, 55].map(wch => ({ wch }));
+        ws['!cols'] = [20, 16, 55, 22, 20, 45, 18, 10, 18, 14, 12, 10, 12, 14, 14, 12, 20, 8, 55].map(wch => ({ wch }));
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, 'Costos');
         XLSX.writeFile(wb, `Costos_ML_${new Date().toLocaleDateString('sv-SE')}.xlsx`);
@@ -189,6 +207,7 @@
         const nuevo = $('co-grupos').querySelector('[aria-pressed="true"]'); if (nuevo) nuevo.focus();
     });
     $('co-listas').addEventListener('click', (e) => { const b = e.target.closest('[data-reglas]'); if (b) editarReglas(b.dataset.reglas); });
+    $('co-cargos').addEventListener('click', (e) => { if (e.target.closest('button')) editarCargos(); });
     $('co-mas').addEventListener('click', () => { visibles += POR_PAGINA; pintar(); });
     $('co-excel').addEventListener('click', excel);
     $('co-elegir').addEventListener('click', () => $('co-archivos').click());

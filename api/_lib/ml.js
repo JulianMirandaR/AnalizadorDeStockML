@@ -107,8 +107,8 @@ async function sesionValida(req, res) {
     }
 }
 
-async function mlGet(path, token) {
-    const r = await fetch(API + path, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } });
+async function mlGet(path, token, extra = {}) {
+    const r = await fetch(API + path, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', ...extra } });
     const data = await r.json().catch(() => null);
     return { status: r.status, ok: r.ok, data };
 }

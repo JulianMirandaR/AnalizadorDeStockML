@@ -13,6 +13,8 @@ const GET_OK = [
     /^\/users\/\d+\/items\/search\?/,
     /^\/users\/\d+\/shipping_options\/free\?/,
     /^\/items\/MLA\d+(\?|$)/,
+    /^\/item\/MLA\d+\/performance(\?|$)/,
+    /^\/(marketplace\/)?advertising\/[\w\/-]+(\?|$)/,
     /^\/sites\/MLA\/(domain_discovery\/search|listing_prices|search|listing_types)(\?|$)/,
     /^\/categories\/MLA[\w-]+(\/attributes|\/technical_specs\/input)?(\?|$)/,
     /^\/products\/(search\?|MLA\d+(\?|$))/,
@@ -45,7 +47,8 @@ module.exports = async (req, res) => {
     for (const ruta of lecturas) {
         const p = String(ruta);
         if (p.includes('..') || !GET_OK.some(re => re.test(p))) { salida.get[p] = { estado: 0, error: 'ruta no permitida' }; continue; }
-        const r = await ml.mlGet(p, s.at);
+        // La API de publicidad exige indicar la versión
+        const r = await ml.mlGet(p, s.at, /advertising\//.test(p) ? { 'Api-Version': pedido.version === 1 ? '1' : '2' } : {});
         salida.get[p] = { estado: r.status, datos: r.data };
     }
     if (pedido.validate && typeof pedido.validate === 'object') {

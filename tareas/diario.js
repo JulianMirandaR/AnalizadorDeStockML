@@ -5,6 +5,7 @@ const db = require('../api/_lib/db');
 const cuentas = require('../api/_lib/cuentas');
 const ml = require('../api/_lib/ml');
 const { preciosRaros } = require('../api/_lib/precios');
+const { pendientes } = require('../api/_lib/calidad');
 
 const DIA = 86400000;
 const CFG = {
@@ -14,6 +15,7 @@ const CFG = {
     diasSinVentas: 90,
     visitasPorCorrida: 4000, // las visitas se piden de a una: se van rotando
     enviosPorCorrida: 2500,  // las que no tienen envío medido van todas; el resto se va rotando
+    calidadPorCorrida: 2500, // igual que los envíos
     pocasFotos: 4,
     esperaBase: 1000
 };
@@ -215,6 +217,26 @@ async function leerEnvios(pedir, uid) {
     return { pedidos: pend.length, leidos };
 }
 
+// Puntaje de calidad de ML y qué falta mejorar. 404 = ML todavía no lo calculó.
+async function leerCalidad(pedir, uid) {
+    const pend = await db.q(`select mla from publicaciones where uid = $1 and estado = 'active' and calidad_fecha is null
+        union all (select mla from publicaciones where uid = $1 and estado = 'active' and calidad_fecha < now() - interval '20 hours' order by calidad_fecha, mla limit $2)`, [uid, CFG.calidadPorCorrida]);
+    let leidas = 0;
+    for (const lote of lotes(pend, 200)) {
+        const filas = [];
+        await ml.mapLimit(lote, CFG.paralelo, async ({ mla }) => {
+            const r = await pedir(`/item/${mla}/performance`);
+            if (r.ok && r.data && r.data.score != null) filas.push({ mla, c: Math.round(r.data.score), m: pendientes(r.data) });
+            else if (r.status === 404) filas.push({ mla, c: null, m: [] });
+        });
+        if (filas.length) await db.q(`update publicaciones p set calidad = coalesce(n.c, p.calidad), mejoras = case when n.c is null then p.mejoras else array(select jsonb_array_elements_text(n.m)) end, calidad_fecha = now()
+            from jsonb_to_recordset($1::jsonb) as n(mla text, c int, m jsonb) where p.mla = n.mla`, [JSON.stringify(filas)]);
+        leidas += filas.length;
+        if (!filas.length) break;
+    }
+    return { pedidas: pend.length, leidas };
+}
+
 // Se compara contra todas las cuentas, pero cada una guarda solo sus avisos
 async function buscarPreciosRaros(uid) {
     const filas = await db.q(`select mla, uid, sku, titulo, precio::float as precio from publicaciones where estado = 'active'`);
@@ -281,6 +303,10 @@ async function correrCuenta(uid, avisar, forzar) {
         if (e.leidos < e.pedidos * 0.95) avisos.push(`faltó el costo de envío de ${e.pedidos - e.leidos} publicaciones`);
         if (detalle.comisiones < filas.length * 0.95) avisos.push(`faltó la comisión de ${filas.length - detalle.comisiones} publicaciones`);
         avisar('comisiones y envíos leídos');
+        const q = await leerCalidad(pedir, uid);
+        detalle.calidad = q.leidas;
+        if (q.leidas < q.pedidas * 0.95) avisos.push(`faltó la calidad de ${q.pedidas - q.leidas} publicaciones`);
+        avisar('calidad leída');
         const v = await leerVisitas(pedir, uid);
         detalle.visitas = v.leidas;
         if (v.leidas < v.pedidas) avisos.push(`faltaron visitas de ${v.pedidas - v.leidas} publicaciones`);

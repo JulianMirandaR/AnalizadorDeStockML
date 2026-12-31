@@ -34,6 +34,8 @@ const ESQUEMA = [
     `alter table publicaciones add column if not exists categoria text, add column if not exists envio_gratis boolean,
         add column if not exists comision numeric, add column if not exists cuotas numeric, add column if not exists cargo_fijo numeric,
         add column if not exists envio numeric, add column if not exists envio_fecha timestamptz`,
+    // Puntaje de calidad de ML (0 a 100) y reglas pendientes
+    `alter table publicaciones add column if not exists calidad int, add column if not exists mejoras text[], add column if not exists calidad_fecha timestamptz`,
     // Solo se guarda una fila cuando algo cambió: así la base no crece 9.000 filas por día
     `create table if not exists cambios (
         id bigserial primary key, fecha timestamptz not null default now(), uid bigint not null, mla text not null,

@@ -63,6 +63,10 @@ function mlSimulado() {
             return resp(200, { listing_type_id: q.get('listing_type_id'), sale_fee_details: { percentage_fee: 13 + c, financing_add_on_fee: c, fixed_fee: 0 } });
         }
         if (p.endsWith('/shipping_options/free')) { const i = M.items[q.get('item_id')]; return i && i.envio != null ? resp(200, { coverage: { all_country: { list_cost: i.envio } } }) : resp(404, {}); }
+        if ((m = p.match(/^\/item\/(\w+)\/performance$/))) {
+            const i = M.items[m[1]]; if (!i || !i.calidad) return resp(404, {});
+            return resp(200, { score: i.calidad[0], buckets: [{ key: 'X', variables: null }, { key: 'Y', variables: [{ rules: [{ key: 'LISTA', status: 'COMPLETED' }, ...i.calidad.slice(1).map(key => ({ key, status: 'PENDING' }))] }] }] });
+        }
         if (p === '/orders/search') {
             const a = new Date(q.get('order.date_created.from')), b = new Date(q.get('order.date_created.to')), o = Number(q.get('offset'));
             const l = M.ordenes[uid].filter(x => new Date(x.date_created) >= a && new Date(x.date_created) <= b);

@@ -71,7 +71,9 @@
                 <i class="fa-solid fa-coins"></i><span>Costos</span>
             </button>
             <div class="nav-pronto"><i class="fa-solid fa-bullhorn"></i><span>Product Ads</span><small>Pronto</small></div>
-            <div class="nav-pronto"><i class="fa-solid fa-star-half-stroke"></i><span>Calidad</span><small>Pronto</small></div>
+            <button type="button" class="tab-btn" data-tab="calidad">
+                <i class="fa-solid fa-star-half-stroke"></i><span>Calidad</span>
+            </button>
         </div>
         <div class="nav-grupo">
             <h2>Stock y compras</h2>
@@ -141,12 +143,38 @@
                         <i class="fa-solid fa-bullhorn"></i>
                         <span><strong>Product Ads</strong><em>Qué sacar, mover o agregar en las campañas.</em></span>
                     </div>
-                    <div class="ini-card ini-pronto">
-                        <i class="fa-solid fa-star-half-stroke"></i>
-                        <span><strong>Calidad</strong><em>Publicaciones sin promociones, cuotas o imágenes.</em></span>
-                    </div>
                 </div>
             </section>
+        </div>
+
+        <div id="tab-calidad" class="tab-content">
+            <header class="ini-cabecera">
+                <h1>Calidad</h1>
+                <p>El puntaje que le da Mercado Libre a cada publicación y qué conviene mejorar. Los cambios los hacés vos en Mercado Libre.</p>
+            </header>
+            <div id="ca-aviso" class="ini-aviso" role="status" hidden></div>
+            <div id="ca-contenido" class="sv-contenido" hidden>
+                <div id="ca-grupos" class="sv-grupos" role="group" aria-label="Filtrar por mejora"></div>
+                <div class="sv-filtros">
+                    <label class="sv-buscar">Buscar<input type="search" id="ca-buscar" placeholder="SKU, título o MLA" autocomplete="off"></label>
+                    <label id="ca-cuenta-campo" hidden>Cuenta<select id="ca-cuenta"></select></label>
+                    <label>Mostrar<select id="ca-stock"><option value="si">Con stock</option><option value="">Todas</option></select></label>
+                    <label>Ordenar por<select id="ca-orden">
+                        <option value="ventas">Más vendidas</option>
+                        <option value="visitas">Más visitas</option>
+                        <option value="puntaje">Peor puntaje</option>
+                    </select></label>
+                    <button type="button" id="ca-excel" class="sv-boton">Descargar Excel</button>
+                </div>
+                <p id="ca-cantidad" class="sv-cantidad" role="status"></p>
+                <div class="table-container sv-tabla" tabindex="0" role="region" aria-label="Calidad de las publicaciones">
+                    <table>
+                        <thead><tr><th>Publicación</th><th class="sv-num">Puntaje</th><th>Qué mejorar</th><th class="sv-num">Vendidas 90 días</th><th class="sv-num">Visitas 30 días</th><th class="sv-num">Te queda</th><th class="sv-num">Stock</th></tr></thead>
+                        <tbody id="ca-filas"></tbody>
+                    </table>
+                </div>
+                <button type="button" id="ca-mas" class="sv-boton" hidden>Mostrar 100 más</button>
+            </div>
         </div>
 
         <div id="tab-costos" class="tab-content">
@@ -1003,5 +1031,6 @@
     <script src="./app.js"></script>
     <script src="./sinventas.js"></script>
     <script src="./costos.js"></script>
+    <script src="./calidad.js"></script>
 </body>
 </html>

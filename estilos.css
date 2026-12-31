@@ -946,3 +946,10 @@ tbody tr:hover {
 #tab-costos .sv-tabla table { min-width: 960px; }
 #tab-costos .sv-prod { min-width: 200px; }
 #tab-costos .co-prov { min-width: 150px; }
+
+/* Calidad */
+#tab-calidad { gap: 1.5rem; }
+#tab-calidad [hidden] { display: none; }
+#ca-mas { align-self: center; }
+.sv-hacer .ca-menor { color: var(--text-secondary); }
+.sv-tabla .ca-no { color: #fcd34d; }

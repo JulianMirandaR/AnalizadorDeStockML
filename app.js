@@ -42,6 +42,7 @@ function mostrarSeccion(tab) {
     document.getElementById('nav-titulo').textContent = btn.textContent.trim();
     abrirMenu(false);
     window.scrollTo(0, 0);
+    document.dispatchEvent(new CustomEvent('seccion'));
 }
 
 const irASeccion = (tab) => {

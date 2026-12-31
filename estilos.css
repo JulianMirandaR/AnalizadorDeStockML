@@ -854,3 +854,41 @@ tbody tr:hover {
 .comp-lista-badge { display: inline-block; margin-bottom: 0.35rem; margin-right: 0.3rem; background: #16a34a !important; color: #fff !important; border-color: #16a34a !important; }
 .comp-ml-acciones [hidden] { display: none !important; }
 .comp-ml-bloqueo { flex-basis: 100%; font-size: 0.85rem; color: var(--warning); display: flex; gap: 0.5rem; align-items: center; }
+
+/* Sin ventas */
+#tab-sinventas { gap: 1.5rem; }
+#tab-sinventas [hidden] { display: none; }
+.sv-contenido { display: flex; flex-direction: column; gap: 1.1rem; }
+.sv-grupos { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.7rem; }
+.sv-grupos button { padding: 0.85rem 1rem; border: 1px solid var(--border-color); border-radius: 12px; background: var(--card-bg); color: var(--text-primary); font-family: inherit; text-align: left; cursor: pointer; }
+.sv-grupos button:hover { border-color: rgba(147, 197, 253, 0.5); }
+.sv-grupos button[aria-pressed="true"] { border-color: #60a5fa; background: rgba(37, 99, 235, 0.28); }
+.sv-grupos span, .sv-grupos small { display: block; font-size: 0.88rem; line-height: 1.3; }
+.sv-grupos small { font-size: 0.8rem; color: var(--text-secondary); }
+.sv-grupos button[aria-pressed="true"] small { color: #cbd5e1; }
+.sv-grupos b { font-size: 1.45rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.sv-filtros { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.8rem; }
+.sv-filtros label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.85rem; color: var(--text-secondary); }
+.sv-filtros .sv-buscar { flex: 1 1 220px; }
+.sv-filtros input, .sv-filtros select { width: 100%; height: 42px; padding: 0 0.75rem; border: 1px solid var(--border-color); border-radius: 9px; background: var(--bg-secondary); color: var(--text-primary); font-family: inherit; font-size: 0.95rem; }
+.sv-boton { height: 42px; padding: 0 1rem; border: 1px solid var(--border-color); border-radius: 9px; background: var(--bg-secondary); color: var(--text-primary); font-family: inherit; font-size: 0.95rem; cursor: pointer; }
+.sv-boton:hover:not(:disabled) { border-color: rgba(147, 197, 253, 0.5); }
+.sv-boton:disabled { opacity: 0.5; cursor: not-allowed; }
+.sv-grupos button:focus-visible, .sv-boton:focus-visible, .sv-filtros :is(input, select):focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
+#sv-mas { align-self: center; }
+.sv-cantidad { font-size: 0.9rem; color: var(--text-secondary); }
+.sv-tabla { max-height: 75vh; color-scheme: dark; }
+.sv-tabla table { min-width: 940px; }
+.sv-tabla th { padding: 0.7rem 0.9rem; font-size: 0.85rem; text-transform: none; letter-spacing: 0; white-space: nowrap; }
+.sv-tabla td { padding: 0.75rem 0.9rem; vertical-align: top; font-size: 0.93rem; }
+.sv-tabla small { display: block; margin-top: 0.15rem; font-size: 0.8rem; color: var(--text-secondary); }
+.sv-tabla .sv-num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sv-prod { min-width: 240px; max-width: 340px; }
+.sv-prod a { color: #93c5fd; text-decoration: none; }
+.sv-prod a:hover { text-decoration: underline; }
+.sv-hacer { min-width: 250px; }
+.sv-hacer strong { font-weight: 600; }
+.sv-hacer ul { margin: 0.2rem 0 0 1.05rem; color: #cbd5e1; }
+.sv-tenue { color: var(--text-secondary); }
+.sv-tabla .sv-vacio { padding: 2rem; text-align: center; color: var(--text-secondary); }
+@media (max-width: 640px) { .sv-filtros label, .sv-filtros .sv-boton { flex: 1 1 100%; } }

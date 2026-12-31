@@ -11,7 +11,7 @@ const CFG = {
     diasPrimeraVez: 180,     // historia de ventas que se trae en la primera corrida
     diasRepaso: 15,          // después se releen los últimos días (cancelaciones, devoluciones)
     diasSinVentas: 90,
-    visitasPorCorrida: 2000, // las visitas se piden de a una: se van rotando
+    visitasPorCorrida: 4000, // las visitas se piden de a una: se van rotando
     pocasFotos: 4,
     esperaBase: 1000
 };
@@ -157,7 +157,7 @@ async function leerVisitas(pedir, uid) {
     const pend = await db.q(`select mla from publicaciones p where uid = $1 and estado = 'active' and stock > 0
             and (visitas_fecha is null or visitas_fecha < now() - interval '6 days')
             and not exists (select 1 from ventas v where v.mla = p.mla and v.estado <> 'cancelled' and v.fecha > now() - make_interval(days => $2))
-        order by visitas_fecha nulls first, mla limit $3`, [uid, CFG.diasSinVentas, CFG.visitasPorCorrida]);
+        order by visitas_fecha nulls first, creada, mla limit $3`, [uid, CFG.diasSinVentas, CFG.visitasPorCorrida]);
     let leidas = 0;
     for (const lote of lotes(pend, 200)) {
         const filas = [];

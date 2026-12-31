@@ -21,6 +21,7 @@ test('las que no se arreglan subiendo: qué hacer con cada una', () => {
     // precio 100, se cobra el 80%: costo 88, mínimo 110, pierde 8
     const d = (x) => f('D', { margen: -8, minimo: 110, costo: 88, hasta: null, rival: { precio: 95, vendidas: 1 }, ...x }), tipo = (x) => (casoDificil(d(x)) || {}).tipo;
     assert.equal(tipo({ rival: null }), 'solo');
+    assert.equal(tipo({ rival: null, hasta: 120 }), 'solo');   // el único precio es viejo: no puede quedar fuera de las dos listas
     assert.equal(tipo({ rival: { precio: 109 } }), 'parejo');
     assert.equal(tipo({ rival: { precio: 100 } }), 'comprar');   // costo 80: 9,1% menos
     assert.equal(tipo({}), 'dejar');                              // costo 76: 13,6% menos

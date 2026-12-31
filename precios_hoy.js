@@ -3,7 +3,7 @@
 const PRECIOS_HOY = { subaMinima: 0.03, comparables: 3, parejo: 0.02, rebajaPosible: 0.1, costoRaro: 1.4 };
 
 // Se vende a pérdida y alcanza con subir al mínimo: se sigue siendo el más barato
-const seArreglaSubiendo = (f) => f.margen < 0 && f.hasta > f.minimo && f.hasta > f.precio;
+const seArreglaSubiendo = (f) => !!f.rival && f.margen < 0 && f.hasta > f.minimo && f.hasta > f.precio;
 // Las demás que se venden a pérdida: qué conviene hacer con cada una. Devuelve null si no es el caso.
 function casoDificil(f) {
     const plata = (x) => '$\u00a0' + Math.round(x).toLocaleString('es-AR'), pct = (x) => (Math.round(x * 1000) / 10).toLocaleString('es-AR') + '%';

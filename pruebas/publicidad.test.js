@@ -53,3 +53,10 @@ test('compara el precio sugerido con la competencia', () => {
     assert.equal(c(100, [x(120, 'A', '2026-12-10'), x(0, 'B'), { precio: 5, vendedor: 'C' }, null], hoy), null);
     assert.equal(c(100, undefined, hoy), null); assert.equal(c(null, [x(90, 'A')], hoy).lugar, null);
 });
+
+test('aviso de Inicio: solo anuncios que gastan, pierden y tienen algo para hacer', () => {
+    const { anunciosQuePierden: a } = require('../publicidad'), f = (mla, grupo, gasto, resultado) => ({ mla, grupo, gasto, resultado });
+    const r = a([f('A', 'sacar', 10, -5), f('B', 'subir', 10, -20), f('C', 'esperar', 10, -90), f('D', 'detenido', 10, -90), f('E', 'mover', 10, 3), f('F', 'precio', 0, -90), f('G', 'sincosto', 10, null), f('H', 'precio', 5, -7)]);
+    assert.deepEqual(r.lista.map(x => x.mla), ['B', 'H', 'A']); assert.equal(r.pierden, 32);
+    assert.deepEqual(a([]).lista, []);
+});

@@ -15,7 +15,12 @@ function compararCompetencia(sugerido, lista, ahora) {
     if (!precios.length) return null;
     return { desde: precios[0], vendedores: precios.length, fecha, lugar: sugerido ? precios.filter(p => p >= sugerido).length * 2 >= precios.length : null };
 }
-if (typeof module !== 'undefined' && module.exports) module.exports = { compararCompetencia };
+// Aviso de Inicio: anuncios que gastaron, pierden y tienen algo para hacer, del que más pierde al que menos.
+function anunciosQuePierden(filas) {
+    const l = filas.filter(f => ['subir', 'sacar', 'precio', 'mover'].includes(f.grupo) && f.gasto > 0 && f.resultado < -0.5).sort((a, b) => a.resultado - b.resultado);
+    return { lista: l, pierden: -l.reduce((s, f) => s + f.resultado, 0) };
+}
+if (typeof module !== 'undefined' && module.exports) module.exports = { compararCompetencia, anunciosQuePierden };
 
 if (typeof document !== 'undefined') (function () {
     const $ = (id) => document.getElementById(id);
@@ -37,11 +42,11 @@ if (typeof document !== 'undefined') (function () {
         sincosto: ['Sin costo', 'Cargá el costo para decidir'],
         detenido: ['Detenidos', 'No están gastando ahora']
     };
-    let filas = [], campanas = [], grupo = '', visibles = POR_PAGINA, cargada = false;
+    let filas = [], campanas = [], grupo = '', visibles = POR_PAGINA, cargada = false, verTodos = false;
     const link = (f) => `https://articulo.mercadolibre.com.ar/${f.mla.replace(/^MLA/, 'MLA-')}`;
 
     // Los precios de otros vendedores están en este navegador, por SKU y por unidad: no sirven para los kits
-    function sumarCompetencia() {
+    function sumarCompetencia(filas) {
         let datos = {};
         try { datos = JSON.parse(localStorage.getItem('competenciaML.v1')) || {}; } catch (e) { /* sin datos */ }
         filas.forEach(f => {
@@ -51,6 +56,11 @@ if (typeof document !== 'undefined') (function () {
             f.grupo = f.comp.lugar ? 'subir' : 'sacar';
             f.hacer = f.comp.lugar ? `Subirla a ${sube}: ${porque}` : `Sacarla: ${porque}. Para cubrirlo tendría que costar ${sube} y la mayoría vende más barato`;
         });
+    }
+    function desarmar(d) {
+        const l = d.filas.map(v => Object.fromEntries(d.campos.map((c, i) => [c, v[i]])));
+        sumarCompetencia(l);
+        return l;
     }
     function filtradas(sinGrupo) {
         const q = $('pa-buscar').value.trim().toLowerCase(), c = $('pa-campana').value;
@@ -108,9 +118,8 @@ if (typeof document !== 'undefined') (function () {
         if (!r.ok) { cargada = false; return avisar(d.error || 'No se pudo cargar la publicidad.'); }
         if (!d.activa) return avisar('La actualización diaria todavía no está activada.');
         if (d.sinDatos) { cargada = false; return avisar('Todavía no hay datos de publicidad de esta cuenta. Se leen en la próxima revisión diaria.'); }
-        filas = d.filas.map(v => Object.fromEntries(d.campos.map((c, i) => [c, v[i]]))); campanas = d.campanas;
-        sumarCompetencia();
-        grupo = Object.keys(GRUPOS).find(k => filas.some(f => f.grupo === k)) || ''; visibles = POR_PAGINA;
+        filas = desarmar(d); campanas = d.campanas;
+        grupo = verTodos ? '' : Object.keys(GRUPOS).find(k => filas.some(f => f.grupo === k)) || ''; visibles = POR_PAGINA; verTodos = false;
         $('pa-campana').innerHTML = '<option value="">Todas</option>' + campanas.map(c => `<option>${esc(c.nombre)}</option>`).join('');
         $('pa-cuenta').innerHTML = d.cuentas.map(c => `<option value="${esc(c.uid)}"${c.uid === d.cuenta ? ' selected' : ''}>${esc(c.nick || c.uid)}</option>`).join('');
         $('pa-cuenta-campo').hidden = d.cuentas.length < 2;
@@ -130,6 +139,35 @@ if (typeof document !== 'undefined') (function () {
         XLSX.writeFile(wb, `Product_Ads_${new Date().toLocaleDateString('sv-SE')}.xlsx`);
     }
 
+    // --- Aviso en Inicio: se lee de nuevo cada vez que se entra, sin borrar lo que ya se ve ---
+    const EN_INICIO = 5;
+    let pedido = 0;
+    async function avisarEnInicio() {
+        const caja = $('ini-anuncios'), este = ++pedido;
+        let d;
+        try {
+            const r = await fetch('/api/ml/sinventas?ver=publicidad', { credentials: 'same-origin', cache: 'no-store' });
+            d = r.ok ? await r.json() : null;
+        } catch (e) { return; }
+        if (este !== pedido) return;
+        const { lista, pierden } = d && d.activa && !d.sinDatos ? anunciosQuePierden(desarmar(d)) : { lista: [] };
+        caja.hidden = !lista.length;
+        if (!lista.length) return;
+        const cuenta = d.cuentas.length > 1 ? d.cuentas.find(c => c.uid === d.cuenta) : null, uno = lista.length === 1;
+        caja.innerHTML = `<h3>${uno ? 'Un anuncio perdió' : `${n(lista.length)} anuncios perdieron`} ${plata(pierden)}${cuenta ? ` en ${esc(cuenta.nick || cuenta.uid)}` : ''}</h3>
+            <p>Del ${fecha(d.desde)} al ${fecha(d.hasta)}. ${uno ? '' : lista.length > EN_INICIO ? `Estos son los ${EN_INICIO} que más pierden. ` : ''}Los cambios los hacés vos en Mercado Libre.</p>
+            <ul>${lista.slice(0, EN_INICIO).map(f => `<li><div><a href="${esc(link(f))}" target="_blank" rel="noopener">${esc(f.titulo || f.mla)}</a><small>${esc(f.sku || 'Sin SKU')} · ${esc(f.mla)}</small></div>
+                <div>${esc(f.hacer)}</div><div class="ini-perdida"><b>${plata(f.resultado)}</b><small>gastó ${plata(f.gasto)}</small></div></li>`).join('')}</ul>
+            <button type="button">Ver todos en Product Ads</button>`;
+        caja.querySelector('button').addEventListener('click', () => {
+            verTodos = true; cargada = false;
+            $('pa-buscar').value = ''; $('pa-orden').value = 'resultado';
+            location.hash = 'publicidad';
+        });
+    }
+    const enInicio = () => { if ($('tab-inicio').classList.contains('active')) avisarEnInicio(); };
+    document.addEventListener('seccion', enInicio);
+
     const refiltrar = () => { visibles = POR_PAGINA; pintar(); };
     let demora;
     $('pa-buscar').addEventListener('input', () => { clearTimeout(demora); demora = setTimeout(refiltrar, 200); });
@@ -146,6 +184,6 @@ if (typeof document !== 'undefined') (function () {
     document.addEventListener('seccion', () => { if (cargada && filas.length && !$('tab-publicidad').classList.contains('active')) cargada = false; });
     const alEntrar = () => { if (!cargada && $('tab-publicidad').classList.contains('active')) { cargada = true; cargar(); } };
     document.addEventListener('seccion', alEntrar);
-    window.addEventListener('message', (e) => { if (e.origin === location.origin && e.data && e.data.tipo === 'ml-login' && e.data.ok) { cargada = false; alEntrar(); } });
-    alEntrar();
+    window.addEventListener('message', (e) => { if (e.origin === location.origin && e.data && e.data.tipo === 'ml-login' && e.data.ok) { cargada = false; alEntrar(); enInicio(); } });
+    alEntrar(); enInicio();
 })();

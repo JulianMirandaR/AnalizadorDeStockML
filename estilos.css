@@ -912,6 +912,12 @@ tbody tr:hover {
 .ini-raros button { padding: 0.45rem 0.8rem; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-secondary); color: var(--text-primary); font-family: inherit; font-size: 0.88rem; cursor: pointer; }
 .ini-raros button:hover { border-color: rgba(147, 197, 253, 0.5); }
 .ini-raros :is(button, summary, a):focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
+#ini-anuncios { margin-top: 0; }
+#ini-anuncios[hidden] { display: none; }
+#ini-anuncios > button { margin-top: 0.8rem; }
+@media (min-width: 641px) { #ini-anuncios li { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 8rem; } }
+.ini-perdida { text-align: right; white-space: nowrap; }
+.ini-perdida b { color: #fca5a5; }
 .ini-raros details { margin-top: 0.9rem; }
 .ini-raros summary { font-size: 0.93rem; color: #cbd5e1; cursor: pointer; }
 .ini-raros .ini-raros-volver { margin-top: 0.8rem; }

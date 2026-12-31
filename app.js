@@ -574,14 +574,13 @@ if (btnDownload) btnDownload.addEventListener('click', () => {
 // --- NUEVOS NEUMATICOS LOGIC ---
 const fileMlNuevos = document.getElementById('file-ml-nuevos');
 const fileSysNuevos = document.getElementById('file-sys-nuevos');
-const statusMlNuevos = document.getElementById('status-ml-nuevos');
+const estadoMlNuevos = document.getElementById('estado-ml-nuevos');
 const statusSysNuevos = document.getElementById('status-sys-nuevos');
 const btnProcessNuevos = document.getElementById('btn-process-nuevos');
 const resultsPanelNuevos = document.getElementById('results-panel-nuevos');
 const resultsBodyNuevos = document.getElementById('results-body-nuevos');
 const btnDownloadNuevos = document.getElementById('btn-download-nuevos');
 
-const dropZoneMlNuevos = document.getElementById('drop-zone-ml-nuevos');
 const dropZoneSysNuevos = document.getElementById('drop-zone-sys-nuevos');
 
 const statsNuevos = {
@@ -591,7 +590,8 @@ const statsNuevos = {
     other: document.getElementById('stat-other-nuevos')
 };
 
-let dataMlNuevos = null;
+let dataMlNuevos = null;        // { SKU: { stock, title } }: cubiertas activas, leídas por la revisión diaria
+let otrosMlNuevos = new Set();  // SKU activos en ML en otra categoría
 let dataSysNuevos = null;
 let finalResultsNuevos = [];
 let mlArrayBufferNuevos = null; // bytes originales de la planilla de ML (para re-subir)
@@ -624,14 +624,12 @@ function setupDropZoneNuevos(dropZone, fileInput, statusElement, type) {
     });
 }
 
-setupDropZoneNuevos(dropZoneMlNuevos, fileMlNuevos, statusMlNuevos, 'ml');
 setupDropZoneNuevos(dropZoneSysNuevos, fileSysNuevos, statusSysNuevos, 'sys');
 
 function handleFileSelectNuevos(input, statusElement, type) {
     if (input.files.length === 0) return;
     const file = input.files[0];
-    statusElement.textContent = file.name;
-    statusElement.classList.add('uploaded');
+    if (statusElement) { statusElement.textContent = file.name; statusElement.classList.add('uploaded'); }
     
     const reader = new FileReader();
     reader.onload = (e) => {
@@ -641,6 +639,7 @@ function handleFileSelectNuevos(input, statusElement, type) {
             
             let targetSheetName = workbook.SheetNames[0];
             if (type === 'ml') {
+                // Solo para armar la planilla corregida: la comparación usa los datos de la app
                 if (workbook.SheetNames.includes('Publicaciones')) {
                     targetSheetName = 'Publicaciones';
                 } else if (workbook.SheetNames.length > 2) {
@@ -654,13 +653,13 @@ function handleFileSelectNuevos(input, statusElement, type) {
             const json = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
             
             if (type === 'ml') {
-                dataMlNuevos = parseMl(json);
                 // Se guarda el archivo original en crudo para poder devolver la planilla
                 // de ML re-subible. Se re-lee limpio en cada descarga (sin arrastrar ediciones).
                 mlArrayBufferNuevos = e.target.result;
                 mlSheetNameNuevos = targetSheetName;
+                descargarPlanillaMl();
             } else if (type === 'sys') {
-                dataSysNuevos = parseSysNuevos(json);
+                dataSysNuevos = parseSysNuevos(json.filter((r, i) => i === 0 || !/REPUESTO/i.test(String(r[0]))));   // solo cubiertas
             }
 
             checkReadyNuevos();
@@ -672,10 +671,43 @@ function handleFileSelectNuevos(input, statusElement, type) {
     reader.readAsArrayBuffer(file);
 }
 
-function checkReadyNuevos() {
-    if (dataMlNuevos && dataSysNuevos) {
-        btnProcessNuevos.disabled = false;
+// Stock de las cubiertas activas en Mercado Libre: se pide a la app, no hace falta el Excel
+async function cargarMlNuevos() {
+    estadoMlNuevos.textContent = 'Leyendo el stock de Mercado Libre…';
+    try {
+        const r = await fetch('/api/ml/sinventas?ver=stock', { credentials: 'same-origin', cache: 'no-store' });
+        const d = await r.json();
+        if (r.status === 401) throw new Error('Conectá Mercado Libre para comparar el stock.');
+        if (!r.ok || !d.activa) throw new Error(d.error || 'La actualización diaria no está activada.');
+        if (!d.filas.length) throw new Error('Todavía no hay cubiertas leídas. Se leen en la próxima revisión diaria.');
+        dataMlNuevos = mapaMlNuevos(d.filas);
+        otrosMlNuevos = new Set(d.otros.map(normSkuMl));
+        const cuando = new Date(d.leido).toLocaleString('es-AR', { weekday: 'long', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
+        estadoMlNuevos.textContent = `${d.filas.length.toLocaleString('es-AR')} publicaciones de cubiertas de Mercado Libre. Leídas el ${cuando}`;
+    } catch (e) {
+        dataMlNuevos = null;
+        estadoMlNuevos.textContent = e instanceof TypeError || e instanceof SyntaxError ? 'No se pudo leer el stock de Mercado Libre. Volvé a entrar a esta sección.' : e.message;
     }
+    checkReadyNuevos();
+}
+// Un SKU puede tener varias publicaciones: se toma el stock que más se repite y, si empatan, el mayor
+function mapaMlNuevos(filas) {
+    const porSku = {};
+    filas.forEach(([sku, stock, titulo]) => {
+        const k = normSkuMl(sku);
+        if (!k || stock == null) return;
+        const x = porSku[k] || (porSku[k] = { title: titulo, veces: new Map() });
+        x.veces.set(stock, (x.veces.get(stock) || 0) + 1);
+    });
+    return Object.fromEntries(Object.entries(porSku).map(([k, x]) => [k, { title: x.title, stock: [...x.veces].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0][0] }]));
+}
+const alEntrarNuevos = () => { if (document.getElementById('tab-nuevos').classList.contains('active')) cargarMlNuevos(); };
+document.addEventListener('seccion', alEntrarNuevos);
+window.addEventListener('message', (e) => { if (e.origin === location.origin && e.data && e.data.tipo === 'ml-login' && e.data.ok) alEntrarNuevos(); });
+alEntrarNuevos();
+
+function checkReadyNuevos() {
+    btnProcessNuevos.disabled = !(dataMlNuevos && dataSysNuevos);
 }
 
 btnProcessNuevos.addEventListener('click', () => {
@@ -776,7 +808,7 @@ function analizarDatosNuevos() {
         const sysStock = sysItem.stock;
         const sysDesc = sysItem.descripcion;
 
-        if (!dataMlNuevos.hasOwnProperty(sku) && sysStock > 0) {
+        if (!dataMlNuevos.hasOwnProperty(sku) && !otrosMlNuevos.has(sku) && sysStock > 0) {
             cMissingMl++;
             finalResultsNuevos.push({
                 SKU: sku,
@@ -905,12 +937,19 @@ function rutaHojaXml(zipObj, sheetName) {
     return target;
 }
 
-const btnDownloadMlPlanilla = document.getElementById('btn-download-ml-planilla');
-if (btnDownloadMlPlanilla) btnDownloadMlPlanilla.addEventListener('click', () => {
-    if (!mlArrayBufferNuevos) {
-        Swal.fire('Falta la planilla de ML', 'Primero subí y analizá el Excel de Mercado Libre.', 'info');
+fileMlNuevos.addEventListener('change', () => { handleFileSelectNuevos(fileMlNuevos, null, 'ml'); fileMlNuevos.value = ''; });
+document.getElementById('btn-download-ml-planilla').addEventListener('click', async () => {
+    if (![...document.querySelectorAll('#results-body-nuevos .ml-stock-input')].some(i => i.value.trim() !== '')) {
+        Swal.fire('Sin cambios', 'Completá el stock de al menos un SKU antes de armar la planilla.', 'info');
         return;
     }
+    const { isConfirmed } = await Swal.fire({
+        title: 'Elegí el Excel de Mercado Libre', icon: 'info', showCancelButton: true, confirmButtonText: 'Elegir archivo', cancelButtonText: 'Cancelar', confirmButtonColor: '#3b82f6',
+        html: 'Mercado Libre solo acepta su propia planilla. Descargala de <b>Modificar publicaciones</b> con <b>SKU</b> y <b>Stock en tu depósito</b>, y acá se completa con el stock que cargaste.'
+    });
+    if (isConfirmed) fileMlNuevos.click();
+});
+function descargarPlanillaMl() {
     if (typeof fflate === 'undefined') {
         Swal.fire('Error', 'No se pudo cargar la librería para editar el Excel (fflate). Revisá tu conexión y recargá.', 'error');
         return;
@@ -1037,7 +1076,7 @@ if (btnDownloadMlPlanilla) btnDownloadMlPlanilla.addEventListener('click', () =>
         icon: 'success',
         confirmButtonColor: '#3b82f6'
     });
-});
+}
 
 // --- DYNAMIC PARSER FOR MERCADO LIBRE FULL STOCK ---
 function parseMlFullStock(rows) {
@@ -2705,520 +2744,6 @@ btnDownloadRestock.addEventListener('click', () => {
 })();
 
 // =============================================
-// --- MÓDULO ANÁLISIS DE PRECIOS ML ---
-// =============================================
-
-(function() {
-    const IVA = 1.21;
-
-    // Elementos
-    const dropPub    = document.getElementById('drop-zone-precios-pub');
-    const dropVentas = document.getElementById('drop-zone-precios-ventas');
-    const dropStock  = document.getElementById('drop-zone-precios-stock');
-    const filePub    = document.getElementById('file-precios-pub');
-    const fileVentas = document.getElementById('file-precios-ventas');
-    const fileStock  = document.getElementById('file-precios-stock');
-    const statusPub    = document.getElementById('status-precios-pub');
-    const statusVentas = document.getElementById('status-precios-ventas');
-    const statusStock  = document.getElementById('status-precios-stock');
-    const btnProcess  = document.getElementById('btn-process-precios');
-    const btnDownload = document.getElementById('btn-download-precios');
-    const resultsPanel = document.getElementById('results-panel-precios');
-    const tbody = document.getElementById('results-body-precios');
-    const inputMargenMin = document.getElementById('precios-margen-min');
-    const inputComision = document.getElementById('precios-comision');
-    const chkSoloNeumaticos = document.getElementById('precios-solo-neumaticos');
-    const inputBuscar = document.getElementById('precios-buscar');
-    const chkSoloProblemas = document.getElementById('precios-solo-problemas');
-    const selectOrden = document.getElementById('precios-orden');
-
-    let dataPub = null;      // array de publicaciones parseadas
-    let dataVentas = null;   // map MLA -> unidades vendidas último mes
-    let dataStock = null;    // map SKU -> costo s/IVA
-    let finalResults = [];   // resultado combinado
-
-    // --- Helpers de formato ---
-    const fmtMoney = (n) => (n === null || n === undefined || isNaN(n)) ? '—'
-        : '$' + Math.round(n).toLocaleString('es-AR');
-    const fmtPct = (n) => (n === null || n === undefined || isNaN(n)) ? '—'
-        : (n * 100).toFixed(1).replace('.', ',') + '%';
-    // Acorta el texto de cuotas de ML para la tabla (mantiene el original en el Excel)
-    const fmtCuotas = (c) => {
-        if (!c) return '—';
-        const low = c.toLowerCase();
-        if (low.includes('banco')) return '<span style="opacity:0.6;">Solo bancos</span>';
-        const m = c.match(/(\d+)\s*sin inter/i);
-        if (m) return `<span style="color:var(--success, #22c55e); font-weight:600;">${m[1]} s/interés</span>`;
-        const h = c.match(/hasta\s*(\d+)/i);
-        if (h) return `Hasta ${h[1]}`;
-        return c;
-    };
-    const toNum = (v) => {
-        if (v === null || v === undefined || v === '') return null;
-        if (typeof v === 'number') return v;
-        const s = String(v).replace(/[^0-9,.-]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.');
-        const n = parseFloat(s);
-        return isNaN(n) ? null : n;
-    };
-
-    // --- Detección de columnas por nombre ---
-    function findHeaderRow(rows, mustHave) {
-        for (let i = 0; i < Math.min(rows.length, 20); i++) {
-            const up = (rows[i] || []).map(c => String(c).trim().toUpperCase());
-            if (mustHave.every(m => up.some(h => h.includes(m)))) return i;
-        }
-        return -1;
-    }
-    function colFinder(headerRow) {
-        const up = headerRow.map(c => String(c).trim().toUpperCase());
-        return (...needles) => {
-            for (const nd of needles) {
-                const idx = up.findIndex(h => h.includes(nd));
-                if (idx !== -1) return idx;
-            }
-            return -1;
-        };
-    }
-
-    // --- Parser: export de Publicaciones enriquecido ---
-    const WRONG_FILE_MSG = "Este no parece el archivo correcto. 'Precios ML' necesita el export que incluye las columnas 'Opción de venta', 'Recibimos (neto)', 'Costo c/IVA' y 'Cuotas' (el que antes se llamaba 'publicaciones_Nuevos_Neumaticos_...'). El export plano de precios/stock (con columnas ITEM_ID, PRICE, STOCK_FLEX) no sirve para este análisis.";
-
-    // Flag: true cuando el archivo cargado es el formato plano (editor masivo),
-    // que no trae Recibimos/Comisión/Opción/Cuotas y requiere estimación.
-    let pubFormatoPlano = false;
-
-    function parsePublicaciones(rows) {
-        // 1) Formato enriquecido (SKU + MLA, o SKU + Recibimos)
-        let hIdx = findHeaderRow(rows, ['SKU', 'MLA']);
-        if (hIdx === -1) hIdx = findHeaderRow(rows, ['SKU', 'RECIBIMOS']);
-        if (hIdx !== -1) { pubFormatoPlano = false; return parsePubEnriquecido(rows, hIdx); }
-
-        // 2) Formato plano / editor masivo (ITEM_ID + PRICE)
-        const pIdx = findHeaderRow(rows, ['ITEM_ID', 'PRICE']);
-        if (pIdx !== -1) { pubFormatoPlano = true; return parsePubPlano(rows, pIdx); }
-
-        throw new Error(WRONG_FILE_MSG);
-    }
-
-    function parsePubEnriquecido(rows, hIdx) {
-        const find = colFinder(rows[hIdx]);
-        const cSku    = find('SKU');
-        const cMla    = find('MLA');
-        const cOpcion = find('OPCIÓN DE VENTA', 'OPCION DE VENTA', 'OPCIÓN', 'OPCION');
-        const cDesc   = find('DESCRIPCIÓN', 'DESCRIPCION', 'TÍTULO', 'TITULO');
-        const cPrecio = find('PRECIO (COMPRADOR)', 'PRECIO COMPRADOR', 'PRECIO');
-        const cRecib  = find('RECIBIMOS');
-        const cCosto  = find('COSTO C/IVA', 'COSTO');
-        const cVentas = find('CANT. VENTAS', 'CANT VENTAS', 'VENTAS');
-        const cCuotas = find('CUOTAS');
-        const cStock  = find('STOCK');
-        // OJO: el encabezado de stock es "Stock depósito (Físico (todos menos Full))"
-        // y contiene la palabra "Full", así que la columna Full se busca por match EXACTO.
-        const headerUp = rows[hIdx].map(c => String(c).trim().toUpperCase());
-        let cFull = headerUp.indexOf('FULL');
-        if (cFull === -1) cFull = headerUp.findIndex(h => h === 'FULL' || h === 'EN FULL');
-        if (cMla === -1 || cPrecio === -1 || cRecib === -1 || cOpcion === -1) {
-            throw new Error(WRONG_FILE_MSG);
-        }
-        const out = [];
-        for (let i = hIdx + 1; i < rows.length; i++) {
-            const row = rows[i];
-            if (!row || row.length === 0) continue;
-            const mla = row[cMla] ? String(row[cMla]).trim() : '';
-            if (!mla) continue;
-            const sku = (cSku !== -1 && row[cSku] !== undefined && row[cSku] !== null) ? String(row[cSku]).trim() : '';
-            out.push({
-                sku,
-                mla,
-                opcion: cOpcion !== -1 ? String(row[cOpcion] || '').trim() : '',
-                cuotas: cCuotas !== -1 ? String(row[cCuotas] || '').trim() : '',
-                desc: cDesc !== -1 ? String(row[cDesc] || '').trim() : '',
-                precio: toNum(row[cPrecio]),
-                recibimos: toNum(row[cRecib]),
-                costo: cCosto !== -1 ? toNum(row[cCosto]) : null,
-                ventas: cVentas !== -1 ? (toNum(row[cVentas]) || 0) : 0,
-                stock: cStock !== -1 ? (toNum(row[cStock]) || 0) : 0,
-                full: cFull !== -1 ? String(row[cFull] || '').trim() : ''
-            });
-        }
-        return out;
-    }
-
-    // Export plano del editor masivo (columnas ITEM_ID, SKU, TITLE, STOCK_FLEX,
-    // STOCK_FULL, PRICE, SALE_PRICE). No trae Recibimos/Opción/Cuotas: el Recibimos
-    // se estima luego con el % de comisión configurable.
-    function parsePubPlano(rows, hIdx) {
-        const headerUp = rows[hIdx].map(c => String(c).trim().toUpperCase());
-        const cMla   = headerUp.indexOf('ITEM_ID');
-        const cSku   = headerUp.indexOf('SKU');
-        const cTitle = headerUp.indexOf('TITLE');
-        const cFlex  = headerUp.indexOf('STOCK_FLEX');
-        const cFullN = headerUp.indexOf('STOCK_FULL');
-        const cPrice = headerUp.indexOf('PRICE');
-        const cSale  = headerUp.indexOf('SALE_PRICE');
-        if (cMla === -1 || cPrice === -1) throw new Error(WRONG_FILE_MSG);
-        const out = [];
-        for (let i = hIdx + 1; i < rows.length; i++) {
-            const row = rows[i];
-            if (!row || row.length === 0) continue;
-            const mla = row[cMla] ? String(row[cMla]).trim() : '';
-            if (!mla.toUpperCase().startsWith('MLA')) continue; // saltea filas de ayuda/encabezado
-            const sku = (cSku !== -1 && row[cSku] != null) ? String(row[cSku]).trim() : '';
-            const sale = cSale !== -1 ? toNum(row[cSale]) : null;
-            const price = toNum(row[cPrice]);
-            const precio = (sale != null && sale > 0) ? sale : price; // precio de venta real (promo si hay)
-            const fullN = cFullN !== -1 ? toNum(row[cFullN]) : null;
-            out.push({
-                sku,
-                mla,
-                opcion: '',
-                cuotas: '',
-                desc: cTitle !== -1 ? String(row[cTitle] || '').trim() : '',
-                precio,
-                recibimos: null,          // se estima en calcular() con la comisión
-                costo: null,              // se completa desde el stock del sistema
-                ventas: 0,
-                stock: cFlex !== -1 ? (toNum(row[cFlex]) || 0) : 0,
-                full: (fullN != null && fullN > 0) ? 'Sí' : 'No'
-            });
-        }
-        return out;
-    }
-
-    // --- Parser: Ventas AR -> unidades del último mes por MLA ---
-    function parseVentasAR(rows) {
-        const hIdx = findHeaderRow(rows, ['SKU', 'PUBLICACIÓN']);
-        const hIdx2 = hIdx !== -1 ? hIdx : findHeaderRow(rows, ['SKU', 'PUBLICACION']);
-        if (hIdx2 === -1) throw new Error("El reporte de Ventas no tiene columna '# de publicación'.");
-        const find = colFinder(rows[hIdx2]);
-        const cMla = find('# DE PUBLICACIÓN', '# DE PUBLICACION', 'PUBLICACIÓN', 'PUBLICACION');
-        const cUni = find('UNIDADES');
-        const cEstado = find('ESTADO');
-        const map = {};
-        for (let i = hIdx2 + 1; i < rows.length; i++) {
-            const row = rows[i];
-            if (!row) continue;
-            const mla = cMla !== -1 && row[cMla] ? String(row[cMla]).trim() : '';
-            if (!mla || !mla.toUpperCase().startsWith('MLA')) continue;
-            const estado = cEstado !== -1 ? String(row[cEstado] || '').toLowerCase() : '';
-            if (estado.includes('cancel') || estado.includes('devol') || estado.includes('reembols')) continue;
-            const u = cUni !== -1 ? (toNum(row[cUni]) || 0) : 0;
-            map[mla] = (map[mla] || 0) + u;
-        }
-        return map;
-    }
-
-    // --- Parser: stock_todo -> costo s/IVA por SKU ---
-    function parseStockTodo(rows) {
-        const hIdx = findHeaderRow(rows, ['SKU', 'COSTO']);
-        if (hIdx === -1) throw new Error("El stock del sistema no tiene columna 'SKU' y 'Costo'.");
-        const find = colFinder(rows[hIdx]);
-        const cSku = find('SKU');
-        const cCosto = find('COSTO S/IVA', 'COSTO');
-        const map = {};
-        for (let i = hIdx + 1; i < rows.length; i++) {
-            const row = rows[i];
-            if (!row) continue;
-            const sku = cSku !== -1 && row[cSku] ? String(row[cSku]).trim() : '';
-            if (!sku) continue;
-            const costo = cCosto !== -1 ? toNum(row[cCosto]) : null;
-            if (costo !== null) map[sku] = costo;
-        }
-        return map;
-    }
-
-    // --- Setup drop zones ---
-    function setupDropZone(dropZone, fileInput, statusElement, type) {
-        dropZone.addEventListener('click', () => fileInput.click());
-        dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('drag-over'); });
-        dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
-        dropZone.addEventListener('drop', (e) => {
-            e.preventDefault();
-            dropZone.classList.remove('drag-over');
-            if (e.dataTransfer.files.length) {
-                fileInput.files = e.dataTransfer.files;
-                handleFile(fileInput, statusElement, type);
-            }
-        });
-        fileInput.addEventListener('change', () => {
-            if (fileInput.files.length === 0) return;
-            handleFile(fileInput, statusElement, type);
-        });
-    }
-
-    function handleFile(input, statusElement, type) {
-        const file = input.files[0];
-        if (!file) return;
-        statusElement.textContent = file.name;
-        statusElement.classList.add('uploaded');
-        const reader = new FileReader();
-        reader.onload = (e) => {
-            try {
-                const data = new Uint8Array(e.target.result);
-                const workbook = XLSX.read(data, { type: 'array' });
-                const ws = workbook.Sheets[workbook.SheetNames.includes('Publicaciones') && type === 'pub'
-                    ? 'Publicaciones' : workbook.SheetNames[0]];
-                const json = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
-                if (type === 'pub')         dataPub = parsePublicaciones(json);
-                else if (type === 'ventas') dataVentas = parseVentasAR(json);
-                else if (type === 'stock')  dataStock = parseStockTodo(json);
-                checkReady();
-            } catch (err) {
-                Swal.fire('Error', 'No se pudo leer el archivo: ' + err.message, 'error');
-                console.error(err);
-                statusElement.textContent = 'Error al leer';
-                statusElement.classList.remove('uploaded');
-            }
-        };
-        reader.readAsArrayBuffer(file);
-    }
-
-    function checkReady() {
-        btnProcess.disabled = !dataPub;
-    }
-
-    setupDropZone(dropPub, filePub, statusPub, 'pub');
-    setupDropZone(dropVentas, fileVentas, statusVentas, 'ventas');
-    setupDropZone(dropStock, fileStock, statusStock, 'stock');
-
-    // --- Cálculo ---
-    function calcular() {
-        const comisionPct = (parseFloat(inputComision.value) || 0) / 100;
-        finalResults = dataPub.map(p => {
-            let costo = p.costo;
-            // Completar costo desde stock_todo (s/IVA -> c/IVA) si falta
-            if ((!costo || costo === 0) && dataStock && dataStock[p.sku] != null) {
-                costo = dataStock[p.sku] * IVA;
-            }
-            // Si el archivo no trae "Recibimos" (formato plano), se estima restando
-            // la comisión configurada al precio de venta.
-            let recibimos = p.recibimos;
-            let recibimosEstimado = false;
-            if (recibimos == null && p.precio != null && comisionPct > 0) {
-                recibimos = p.precio * (1 - comisionPct);
-                recibimosEstimado = true;
-            }
-            const margen = (recibimos != null && costo != null && costo > 0) ? recibimos - costo : null;
-            const margenPct = (margen != null && costo > 0) ? margen / costo : null;
-            const ventasMes = dataVentas ? (dataVentas[p.mla] ?? null) : null;
-            return { ...p, costo, recibimos, recibimosEstimado, margen, margenPct, ventasMes };
-        });
-    }
-
-    // --- Clasificación de problemas ---
-    function getFlag(item) {
-        const min = (parseFloat(inputMargenMin.value) || 0) / 100;
-        if (item.margen == null) return 'sindato';
-        if (item.margen < 0) return 'perdida';
-        if (item.margenPct != null && item.margenPct < min) return 'bajo';
-        return 'ok';
-    }
-
-    // --- Agrupa por SKU y ordena grupos + filas según el criterio elegido ---
-    // Devuelve un array plano de { r, firstOfGroup, groupIndex } manteniendo
-    // todos los MLA de un mismo SKU juntos (el SKU se muestra una sola vez).
-    function groupAndOrder(rows, orden) {
-        const nz = (v) => (v == null ? Infinity : v);
-        const nzDesc = (v) => (v == null ? -Infinity : v);
-
-        // Orden dentro de cada grupo (mismo SKU)
-        const withinCmp = (a, b) => {
-            switch (orden) {
-                case 'ventas-desc': return nzDesc(b.ventas) - nzDesc(a.ventas);
-                case 'precio-desc': return nzDesc(b.precio) - nzDesc(a.precio);
-                case 'margen-asc':  return nz(a.margen) - nz(b.margen);
-                default:            return nz(a.margenPct) - nz(b.margenPct);
-            }
-        };
-
-        const groups = new Map();
-        rows.forEach(r => {
-            const key = (r.sku && r.sku !== '0') ? r.sku : '__' + r.mla;
-            if (!groups.has(key)) groups.set(key, []);
-            groups.get(key).push(r);
-        });
-
-        const arr = [...groups.entries()].map(([key, rs]) => {
-            rs.sort(withinCmp);
-            let rep;
-            switch (orden) {
-                case 'ventas-desc': rep = rs.reduce((s, r) => s + (r.ventas || 0), 0); break;
-                case 'stock-desc':  rep = Math.max(...rs.map(r => nzDesc(r.stock))); break;
-                case 'precio-desc': rep = Math.max(...rs.map(r => nzDesc(r.precio))); break;
-                case 'margen-asc':  rep = Math.min(...rs.map(r => nz(r.margen))); break;
-                case 'sku':         rep = key; break;
-                default:            rep = Math.min(...rs.map(r => nz(r.margenPct)));
-            }
-            return { key, rs, rep };
-        });
-
-        arr.sort((a, b) => {
-            if (orden === 'sku') return String(a.rep).localeCompare(String(b.rep));
-            if (orden === 'ventas-desc' || orden === 'stock-desc' || orden === 'precio-desc') return b.rep - a.rep;
-            return a.rep - b.rep; // margen / margenPct ascendente (peor primero)
-        });
-
-        const out = [];
-        arr.forEach((g, gi) => {
-            g.rs.forEach((r, ri) => out.push({ r, firstOfGroup: ri === 0, groupIndex: gi }));
-        });
-        return out;
-    }
-
-    // --- Render ---
-    function render() {
-        const soloNeumaticos = chkSoloNeumaticos.checked;
-        const soloProblemas = chkSoloProblemas.checked;
-        const q = inputBuscar.value.trim().toLowerCase();
-
-        let rows = finalResults.slice();
-
-        if (soloNeumaticos) {
-            rows = rows.filter(r => r.sku && r.sku !== '0' && r.costo != null && r.costo > 0);
-        }
-        if (q) {
-            rows = rows.filter(r =>
-                r.sku.toLowerCase().includes(q) ||
-                r.mla.toLowerCase().includes(q) ||
-                r.desc.toLowerCase().includes(q));
-        }
-        if (soloProblemas) {
-            rows = rows.filter(r => { const f = getFlag(r); return f === 'perdida' || f === 'bajo'; });
-        }
-
-        const orden = selectOrden.value;
-        const grouped = groupAndOrder(rows, orden);
-
-        const flagColor = { perdida: 'var(--danger, #ef4444)', bajo: 'var(--warning, #f59e0b)', ok: 'var(--success, #22c55e)', sindato: 'var(--text-secondary)' };
-        tbody.innerHTML = grouped.map(({ r, firstOfGroup, groupIndex }) => {
-            const f = getFlag(r);
-            const problemBg = f === 'perdida' ? 'rgba(239,68,68,0.12)'
-                : f === 'bajo' ? 'rgba(245,158,11,0.12)' : '';
-            // Franja alterna por grupo de SKU (solo si la fila no tiene color de problema)
-            const groupBg = problemBg || (groupIndex % 2 === 1 ? 'rgba(255,255,255,0.03)' : '');
-            const rowStyle = `${groupBg ? `background:${groupBg};` : ''}${firstOfGroup && groupIndex > 0 ? 'border-top:3px solid var(--accent);' : ''}`;
-            const margenColor = flagColor[f];
-            return `<tr style="${rowStyle}">
-                <td style="font-weight:700;">${firstOfGroup ? (r.sku || '—') : ''}</td>
-                <td style="font-size:0.8rem;">${r.mla}</td>
-                <td>${r.opcion || '—'}</td>
-                <td style="font-size:0.8rem;">${fmtCuotas(r.cuotas)}</td>
-                <td style="font-size:0.85rem;">${r.desc || '—'}</td>
-                <td style="text-align:right;">${fmtMoney(r.precio)}</td>
-                <td style="text-align:right;" title="${r.recibimosEstimado ? 'Estimado con la comisión configurada' : ''}">${r.recibimosEstimado && r.recibimos != null ? '~' : ''}${fmtMoney(r.recibimos)}</td>
-                <td style="text-align:right;">${fmtMoney(r.costo)}</td>
-                <td style="text-align:right; color:${margenColor}; font-weight:600;">${fmtMoney(r.margen)}</td>
-                <td style="text-align:center; color:${margenColor}; font-weight:600;">${fmtPct(r.margenPct)}</td>
-                <td style="text-align:center;">${r.ventas ?? '—'}</td>
-                <td style="text-align:center;">${r.ventasMes ?? '—'}</td>
-                <td style="text-align:center;">${firstOfGroup ? (r.stock ?? '—') : ''}</td>
-                <td style="text-align:center;">${r.full || '—'}</td>
-            </tr>`;
-        }).join('');
-
-        // Estadísticas (sobre el universo filtrado por "solo neumáticos", no por búsqueda)
-        let universe = finalResults.slice();
-        if (soloNeumaticos) universe = universe.filter(r => r.sku && r.sku !== '0' && r.costo != null && r.costo > 0);
-        const conMargen = universe.filter(r => r.margen != null);
-        const perdida = conMargen.filter(r => r.margen < 0).length;
-        const bajo = conMargen.filter(r => getFlag(r) === 'bajo').length;
-        const margenProm = conMargen.length
-            ? conMargen.reduce((s, r) => s + r.margenPct, 0) / conMargen.length : null;
-        document.getElementById('stat-precios-total').textContent = universe.length;
-        document.getElementById('stat-precios-perdida').textContent = perdida;
-        document.getElementById('stat-precios-bajo').textContent = bajo;
-        document.getElementById('stat-precios-margen-prom').textContent = margenProm != null ? fmtPct(margenProm) : '—';
-    }
-
-    // --- Eventos ---
-    btnProcess.addEventListener('click', () => {
-        btnProcess.disabled = true;
-        btnProcess.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Analizando...';
-        setTimeout(() => {
-            calcular();
-            render();
-            resultsPanel.classList.remove('hidden');
-            btnProcess.innerHTML = 'Analizar Precios';
-            btnProcess.disabled = false;
-            const estimado = pubFormatoPlano;
-            Swal.fire({
-                title: '¡Análisis completado!',
-                html: `Se analizaron <b>${finalResults.length}</b> publicaciones.` +
-                    (estimado ? `<br><br><span style="color:#b45309;">⚠️ Este archivo no trae Recibimos ni Opción/Cuotas. El <b>Recibimos y el margen son estimados</b> con la comisión configurada (${(parseFloat(inputComision.value)||0)}%)${dataStock ? '' : ', y hace falta subir el <b>Stock del Sistema</b> para el costo'}.</span>` : ''),
-                icon: 'success',
-                confirmButtonColor: '#3b82f6'
-            });
-        }, 300);
-    });
-
-    [inputBuscar, chkSoloProblemas, selectOrden, inputMargenMin, chkSoloNeumaticos].forEach(el => {
-        const ev = (el.type === 'text' || el.type === 'number') ? 'input' : 'change';
-        el.addEventListener(ev, () => { if (finalResults.length) render(); });
-    });
-    // La comisión cambia el Recibimos estimado: hay que recalcular, no solo re-renderizar.
-    inputComision.addEventListener('input', () => { if (dataPub) { calcular(); render(); } });
-
-    // --- Exportar a Excel ---
-    btnDownload.addEventListener('click', () => {
-        const soloNeumaticos = chkSoloNeumaticos.checked;
-        let rows = finalResults.slice();
-        if (soloNeumaticos) rows = rows.filter(r => r.sku && r.sku !== '0' && r.costo != null && r.costo > 0);
-        if (rows.length === 0) {
-            Swal.fire({ title: 'Sin datos', text: 'No hay publicaciones para exportar.', icon: 'warning', confirmButtonColor: '#3b82f6' });
-            return;
-        }
-        // Agrupa por SKU igual que la vista (SKU una sola vez por grupo)
-        const orden = selectOrden.value;
-        const grouped = groupAndOrder(rows, orden);
-
-        const excelData = grouped.map(({ r, firstOfGroup }) => ({
-            'SKU': firstOfGroup ? r.sku : '',
-            'MLA': r.mla,
-            'Opción de venta': r.opcion,
-            'Cuotas s/interés': r.cuotas,
-            'Descripción': r.desc,
-            'Precio comprador': r.precio,
-            'Recibimos (neto)': r.recibimos,
-            'Costo c/IVA': r.costo,
-            'Margen $': r.margen,
-            'Margen %': r.margenPct != null ? +(r.margenPct * 100).toFixed(1) : null,
-            'Cant. ventas': r.ventas,
-            'Ventas último mes': r.ventasMes,
-            'Stock': firstOfGroup ? r.stock : '',
-            'Full': r.full
-        }));
-
-        const XLib = window.XLSXStyle || XLSX;
-        const ws = XLib.utils.json_to_sheet(excelData);
-        ws['!cols'] = [
-            { wch: 16 }, { wch: 16 }, { wch: 12 }, { wch: 22 }, { wch: 45 },
-            { wch: 16 }, { wch: 16 }, { wch: 14 }, { wch: 14 }, { wch: 10 },
-            { wch: 12 }, { wch: 16 }, { wch: 8 }, { wch: 6 }
-        ];
-        // Colorea: rojo/amarillo si hay problema; si no, franja alterna por grupo de SKU.
-        if (window.XLSXStyle) {
-            const numCols = Object.keys(excelData[0]).length;
-            const GROUP_BANDS = ['FFFFFF', 'DDEBF7'];
-            grouped.forEach(({ r, groupIndex }, i) => {
-                const f = getFlag(r);
-                let rgb = null;
-                if (f === 'perdida') rgb = 'FFC7CE';
-                else if (f === 'bajo') rgb = 'FFEB9C';
-                else rgb = GROUP_BANDS[groupIndex % 2];
-                for (let c = 0; c < numCols; c++) {
-                    const addr = XLib.utils.encode_cell({ r: i + 1, c });
-                    if (ws[addr]) ws[addr].s = { fill: { fgColor: { rgb } } };
-                }
-            });
-        }
-        const wb = XLib.utils.book_new();
-        XLib.utils.book_append_sheet(wb, ws, 'Análisis de Precios');
-        const dateStr = new Date().toISOString().split('T')[0];
-        XLib.writeFile(wb, `Analisis_Precios_ML_${dateStr}.xlsx`);
-    });
-})();
-
-// =============================================
 // --- MÓDULO COMPETENCIA ML ---
 // =============================================
 // Por cada SKU nuestro guarda los links/MLA de los competidores con su precio
@@ -3885,25 +3410,22 @@ btnDownloadRestock.addEventListener('click', () => {
             return `<tr class="comp-row comp-${ev.estado} ${color}${lista ? ' comp-lista' : ''}">
                 <td class="comp-tick"><label title="${lista ? `Marcada como lista el ${esc(fmtFecha(lista.fecha))}${lista.precio ? ' (precio en ese momento: ' + fmt$(lista.precio) + ')' : ''}. Destildá para volver a pendiente` : 'Marcar como lista (ya revisada / ajustada)'}">
                     <input type="checkbox" data-act="lista" data-sku="${esc(it.sku)}"${lista ? ' checked' : ''}></label></td>
-                <td style="white-space:nowrap;">${it.sinSku
+                <td class="comp-prod">${it.sinSku
                     ? `<span class="comp-muted" title="No se encontró el SKU en el stock del sistema: sin costo no se puede calcular el margen">Sin SKU</span>`
                     : `<span class="sku-cell"><strong>${esc(it.sku)}</strong>
-                    <button type="button" class="copy-sku-btn" data-act="copy" data-sku="${esc(it.sku)}" title="Copiar SKU" aria-label="Copiar SKU"><i class="fa-regular fa-copy"></i></button></span>`}</td>
-                <td class="comp-prod">${esc(it.desc)}<div class="comp-sub">${it.nPubs} ${it.nPubs === 1 ? 'publicación' : 'publicaciones'}</div></td>
-                <td style="text-align:center;">${it.stock}${it.ventas != null ? `<div class="comp-sub" title="Neumáticos vendidos en Mercado Libre (cuenta principal) en los últimos ${CML.dias || 90} días">${it.ventas} vend.</div>` : ''}</td>
-                <td style="text-align:right;">${fmt$(ev.costo)}</td>
-                <td style="text-align:right; white-space:nowrap;">
-                    <strong>${fmt$(it.precio)}</strong>${it.enPromo ? ' <span class="comp-tag">promo</span>' : ''}${it.esKit ? ' <span class="comp-tag">kit c/u</span>' : ''}
+                    <button type="button" class="copy-sku-btn" data-act="copy" data-sku="${esc(it.sku)}" title="Copiar SKU" aria-label="Copiar SKU"><i class="fa-regular fa-copy"></i></button></span>`}
+                    <div>${esc(it.desc)}</div>
+                    <div class="comp-sub">Stock ${it.stock}${it.ventas != null ? ` · <span title="Neumáticos vendidos en Mercado Libre (cuenta principal) en los últimos ${CML.dias || 90} días">${it.ventas} ${it.ventas === 1 ? 'vendido' : 'vendidos'}</span>` : ''} · ${it.nPubs} ${it.nPubs === 1 ? 'publicación' : 'publicaciones'}</div></td>
+                <td class="comp-num"><strong>${fmt$(it.precio)}</strong>${it.enPromo ? ' <span class="comp-tag">promo</span>' : ''}${it.esKit ? ' <span class="comp-tag">kit c/u</span>' : ''}
                     <div class="comp-sub"><a href="${pubUrl}" target="_blank" rel="noopener noreferrer">${esc(it.mla)}</a></div>
-                </td>
-                <td style="text-align:right; white-space:nowrap;">${fmt$(ev.recibimos)}
-                    <div class="comp-sub" title="Comisión: ${esc(it.comFuente)}&#10;Envío: ${esc(it.envioFuente)}">com ${fmtPct(ev.com)}${ev.imp ? ' + imp ' + fmtPct(ev.imp) : ''}${it.comReal ? '' : '*'} · envío ${fmt$(ev.envio)}${it.envioReal ? '' : '*'}</div></td>
-                <td style="text-align:right;" class="${mColor}"><strong>${fmt$(ev.margen)}</strong><div class="comp-sub">${fmtPct(ev.margenPct)}</div></td>
+                    <div class="comp-sub" title="Precio más bajo al que lo que recibimos sigue cubriendo el costo">Mínimo ${fmt$(ev.piso)}</div></td>
+                <td class="comp-num"><strong class="${mColor}">${fmt$(ev.margen)}</strong> <span class="${mColor}">${fmtPct(ev.margenPct)}</span>
+                    <div class="comp-sub">Recibimos ${fmt$(ev.recibimos)}<br>Costo ${fmt$(ev.costo)}</div>
+                    <div class="comp-sub" title="Comisión: ${esc(it.comFuente)}&#10;Envío: ${esc(it.envioFuente)}">Com. ${fmtPct(ev.com)}${ev.imp ? ' + imp. ' + fmtPct(ev.imp) : ''}${it.comReal ? '' : '*'}<br>Envío ${fmt$(ev.envio)}${it.envioReal ? '' : '*'}</div></td>
                 <td class="comp-cell">${compsHtml(it, ev)}</td>
-                <td style="text-align:right;">${fmt$(ev.piso)}</td>
                 <td class="comp-sug">${lista ? '<span class="status-badge bg-success comp-lista-badge"><i class="fa-solid fa-check"></i> Lista</span>' : ''}${sugerenciaHtml(it, ev)}</td>
             </tr>`;
-        }).join('') || `<tr><td colspan="11" style="text-align:center; color:var(--text-secondary);">No hay filas para este filtro.</td></tr>`;
+        }).join('') || `<tr><td colspan="6" style="text-align:center; color:var(--text-secondary);">No hay filas para este filtro.</td></tr>`;
 
         // Estadísticas sobre todo el universo (respeta "solo con stock")
         const all = items.filter(it => !chkSoloStock.checked || it.stock > 0).map(it => evaluar(it));

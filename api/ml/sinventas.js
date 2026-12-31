@@ -1,11 +1,21 @@
 // Lista de publicaciones sin ventas de una cuenta (?cuenta=ID), para la pantalla "Sin ventas".
-// Con ?ver=calidad o ?ver=publicidad responde esas pantallas (van acá porque Vercel admite hasta 12 archivos en api/).
+// Con ?ver=calidad, ?ver=publicidad o ?ver=stock responde esas pantallas (van acá porque Vercel admite hasta 12 archivos en api/).
 const ml = require('../_lib/ml');
 const db = require('../_lib/db');
 const cuentas = require('../_lib/cuentas');
 const { listar, compactar, REGLAS } = require('../_lib/sinventas');
 const calidad = require('../_lib/calidad');
 const publicidad = require('../_lib/publicidad');
+
+// Cubiertas activas para Auditoría Stock: neumáticos de auto y camioneta, y de camión. "otros" son los SKU
+// activos en otra categoría, para no decir que falta publicar algo que ya está.
+const CUBIERTAS = ['MLA22195', 'MLA437316'];
+async function stockCubiertas(uid) {
+    const filas = await db.q(`select sku, stock, titulo, categoria = any($2::text[]) as cubierta, actualizada from publicaciones
+        where uid = $1 and estado = 'active' and sku is not null order by mla`, [uid, CUBIERTAS]);
+    const c = filas.filter(f => f.cubierta), leido = Math.max(0, ...c.map(f => new Date(f.actualizada).getTime()));
+    return { leido: leido ? new Date(leido).toISOString() : null, filas: c.map(f => [f.sku, f.stock, f.titulo]), otros: [...new Set(filas.filter(f => !f.cubierta).map(f => f.sku))] };
+}
 
 module.exports = async (req, res) => {
     if (!db.activa()) return ml.json(res, 200, { activa: false });
@@ -17,7 +27,7 @@ module.exports = async (req, res) => {
         await db.asegurarEsquema();
         const lista = await db.q('select uid::text as uid, nick from ml_cuentas order by conectada');
         return ml.json(res, 200, { activa: true, cuenta: uid, cuentas: lista.filter(c => cuentas.permitida(c.uid)),
-            ...(q.get('ver') === 'calidad' ? await calidad.listar(uid) : q.get('ver') === 'publicidad' ? await publicidad.listar(uid) : { reglas: REGLAS, ...compactar(await listar(uid)) }) });
+            ...(q.get('ver') === 'calidad' ? await calidad.listar(uid) : q.get('ver') === 'publicidad' ? await publicidad.listar(uid) : q.get('ver') === 'stock' ? await stockCubiertas(uid) : { reglas: REGLAS, ...compactar(await listar(uid)) }) });
     } catch (e) {
         console.error('sinventas:', e.message);
         return ml.json(res, 500, { error: 'No se pudo leer la base de datos.' });

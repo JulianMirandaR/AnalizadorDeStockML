@@ -60,11 +60,12 @@ if (typeof document !== 'undefined') (function () {
     function desarmar(d) {
         const l = d.filas.map(v => Object.fromEntries(d.campos.map((c, i) => [c, v[i]])));
         sumarCompetencia(l);
+        anunciosQuePierden(l).lista.forEach(f => { f.pierde = true; });
         return l;
     }
     function filtradas(sinGrupo) {
         const q = $('pa-buscar').value.trim().toLowerCase(), c = $('pa-campana').value;
-        return filas.filter(f => (sinGrupo || !grupo || f.grupo === grupo) && (!c || f.campana === c || f.destino === c) && (!q || `${f.sku || ''} ${f.titulo || ''} ${f.mla}`.toLowerCase().includes(q)));
+        return filas.filter(f => (sinGrupo || !grupo || (grupo === 'pierden' ? f.pierde : f.grupo === grupo)) && (!c || f.campana === c || f.destino === c) && (!q || `${f.sku || ''} ${f.titulo || ''} ${f.mla}`.toLowerCase().includes(q)));
     }
     function ordenar(l) {
         const o = $('pa-orden').value;
@@ -86,8 +87,9 @@ if (typeof document !== 'undefined') (function () {
     }
     function pintar() {
         const base = filtradas(true), c = Object.fromEntries(Object.keys(GRUPOS).map(k => [k, base.filter(f => f.grupo === k).length]));
+        c.pierden = base.filter(f => f.pierde).length;
         if (grupo && !c[grupo]) grupo = '';
-        $('pa-grupos').innerHTML = [['', 'Todos', 'Con gasto, activos o para agregar', base.length], ...Object.keys(GRUPOS).filter(k => c[k]).map(k => [k, ...GRUPOS[k], c[k]])]
+        $('pa-grupos').innerHTML = [['', 'Todos', 'Con gasto, activos o para agregar', base.length], ...(c.pierden ? [['pierden', 'Pierden plata', 'Tienen algo para corregir', c.pierden]] : []), ...Object.keys(GRUPOS).filter(k => c[k]).map(k => [k, ...GRUPOS[k], c[k]])]
             .map(([k, t, s, x]) => `<button type="button" data-grupo="${k}" aria-pressed="${k === grupo}"><span>${esc(t)}</span><b>${n(x)}</b><small>${esc(s)}</small></button>`).join('');
         const l = ordenar(filtradas());
         $('pa-filas').innerHTML = l.slice(0, visibles).map(f => `<tr>
@@ -119,7 +121,7 @@ if (typeof document !== 'undefined') (function () {
         if (!d.activa) return avisar('La actualización diaria todavía no está activada.');
         if (d.sinDatos) { cargada = false; return avisar('Todavía no hay datos de publicidad de esta cuenta. Se leen en la próxima revisión diaria.'); }
         filas = desarmar(d); campanas = d.campanas;
-        grupo = verTodos ? '' : Object.keys(GRUPOS).find(k => filas.some(f => f.grupo === k)) || ''; visibles = POR_PAGINA; verTodos = false;
+        grupo = verTodos ? 'pierden' : Object.keys(GRUPOS).find(k => filas.some(f => f.grupo === k)) || ''; visibles = POR_PAGINA; verTodos = false;
         $('pa-campana').innerHTML = '<option value="">Todas</option>' + campanas.map(c => `<option>${esc(c.nombre)}</option>`).join('');
         $('pa-cuenta').innerHTML = d.cuentas.map(c => `<option value="${esc(c.uid)}"${c.uid === d.cuenta ? ' selected' : ''}>${esc(c.nick || c.uid)}</option>`).join('');
         $('pa-cuenta-campo').hidden = d.cuentas.length < 2;

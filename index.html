@@ -61,9 +61,6 @@
             <button type="button" class="tab-btn" data-tab="competencia">
                 <i class="fa-solid fa-scale-balanced"></i><span>Competencia ML</span>
             </button>
-            <button type="button" class="tab-btn" data-tab="precios">
-                <i class="fa-solid fa-tags"></i><span>Precios ML</span>
-            </button>
             <button type="button" class="tab-btn" data-tab="sinventas">
                 <i class="fa-solid fa-box-archive"></i><span>Sin ventas</span>
             </button>
@@ -107,14 +104,24 @@
                         <span><strong>Competencia ML</strong><em>Dónde podemos bajar el precio sin perder margen.</em></span>
                         <i class="fa-solid fa-arrow-right ini-flecha"></i>
                     </button>
-                    <button type="button" class="ini-card" data-ir="precios">
-                        <i class="fa-solid fa-tags"></i>
-                        <span><strong>Precios ML</strong><em>Análisis de precios de las publicaciones.</em></span>
-                        <i class="fa-solid fa-arrow-right ini-flecha"></i>
-                    </button>
                     <button type="button" class="ini-card" data-ir="sinventas">
                         <i class="fa-solid fa-box-archive"></i>
                         <span><strong>Sin ventas</strong><em>Qué publicaciones no venden y qué conviene hacer.</em></span>
+                        <i class="fa-solid fa-arrow-right ini-flecha"></i>
+                    </button>
+                    <button type="button" class="ini-card" data-ir="costos">
+                        <i class="fa-solid fa-coins"></i>
+                        <span><strong>Costos</strong><em>Cuánto te queda en cada venta con los costos de tus proveedores.</em></span>
+                        <i class="fa-solid fa-arrow-right ini-flecha"></i>
+                    </button>
+                    <button type="button" class="ini-card" data-ir="publicidad">
+                        <i class="fa-solid fa-bullhorn"></i>
+                        <span><strong>Product Ads</strong><em>Qué anuncios conviene sacar, mover o subir de precio.</em></span>
+                        <i class="fa-solid fa-arrow-right ini-flecha"></i>
+                    </button>
+                    <button type="button" class="ini-card" data-ir="calidad">
+                        <i class="fa-solid fa-star-half-stroke"></i>
+                        <span><strong>Calidad</strong><em>Qué mejorar en cada publicación.</em></span>
                         <i class="fa-solid fa-arrow-right ini-flecha"></i>
                     </button>
                 </div>
@@ -292,39 +299,18 @@
                     <i class="fa-solid fa-clipboard-check"></i>
                     <h1>Auditoría de Stock — Sistema vs Mercado Libre</h1>
                 </div>
-                <p>Auditoría entre el Archivo de Stock Total y el depósito Coronel Gil (Caja Gil 681) de Mercado Libre</p>
+                <p>Subí tu Excel de stock y se compara con tus cubiertas activas en Mercado Libre.</p>
             </header>
 
-            <section class="instructions-section">
-                <div class="instructions-card">
-                    <h2><i class="fa-solid fa-cloud-arrow-down"></i> ¿Cómo descargar el archivo de Mercado Libre?</h2>
-                    <ul class="steps-list">
-                        <li><span class="step-num">1</span> Ve a <strong>Condiciones Generales</strong> y selecciona <strong>Descarga la planilla de excel</strong>.</li>
-                        <li><span class="step-num">2</span> Elige <strong>solo</strong>: <ul><li><i class="fa-solid fa-check"></i> SKU</li><li><i class="fa-solid fa-check"></i> Stock en tu depósito</li></ul></li>
-                        <li><span class="step-num">3</span> Categoría: <strong>Cubiertas para automotores</strong>.</li>
-                        <li><span class="step-num">4</span> Estado: <strong>Activas</strong>.</li>
-                        <li><span class="step-num">5</span> ¡Sube el archivo de ML y el archivo consolidado de Stock Total!</li>
-                    </ul>
-                </div>
-            </section>
-
-            <section class="upload-section">
-                <div class="upload-card" id="drop-zone-ml-nuevos">
-                    <div class="card-icon">
-                        <img src="https://logodownload.org/wp-content/uploads/2018/10/mercado-libre-logo.png" alt="Mercado Libre Logo" class="ml-logo">
-                    </div>
-                    <h3>Archivo Mercado Libre</h3>
-                    <p>Arrastra tu Excel aquí o haz clic para subir.</p>
-                    <input type="file" id="file-ml-nuevos" accept=".xlsx, .xls, .csv" hidden>
-                    <div class="file-status" id="status-ml-nuevos">Sin archivo</div>
-                </div>
-
+            <section class="aud-carga">
+                <p id="estado-ml-nuevos" class="aud-estado" role="status"></p>
+                <input type="file" id="file-ml-nuevos" accept=".xlsx" hidden>
                 <div class="upload-card" id="drop-zone-sys-nuevos">
                     <div class="card-icon">
                         <i class="fa-solid fa-server"></i>
                     </div>
-                    <h3>Archivo de Stock Total</h3>
-                    <p>Arrastra tu Excel o CSV aquí o haz clic para subir.</p>
+                    <h3>Tu Excel de stock</h3>
+                    <p>Arrastralo acá o hacé clic para elegirlo. Los repuestos no se comparan.</p>
                     <input type="file" id="file-sys-nuevos" accept=".xlsx, .xls, .csv" hidden>
                     <div class="file-status" id="status-sys-nuevos">Sin archivo</div>
                 </div>
@@ -340,9 +326,9 @@
                 <div class="results-header">
                     <h2><i class="fa-solid fa-chart-pie"></i> Resultados del Análisis</h2>
                     <div class="results-actions">
-                        <button id="btn-download-ml-planilla" class="btn-primary" title="Descarga la planilla de ML tal cual, con el stock corregido solo en los SKU que completaste. Subila a ML para actualizar todo de una.">
+                        <button id="btn-download-ml-planilla" class="btn-primary" title="Completá el stock de los SKU que quieras corregir. Después elegís la planilla de ML y se descarga con esos cambios.">
                             <i class="fa-solid fa-cloud-arrow-up"></i>
-                            Descargar planilla para ML (stock)
+                            Armar planilla para ML
                         </button>
                         <button id="btn-download-nuevos" class="btn-secondary">
                             <i class="fa-solid fa-download"></i>
@@ -543,167 +529,6 @@
             </section>
         </div>
 
-        <!-- TAB PRECIOS ML -->
-        <div id="tab-precios" class="tab-content">
-            <header class="header">
-                <div class="brand">
-                    <i class="fa-solid fa-tags"></i>
-                    <h1>Análisis de Precios ML</h1>
-                </div>
-                <p>Detecta publicaciones caras o con margen bajo cruzando precios, comisiones y costos</p>
-            </header>
-
-            <section class="instructions-section">
-                <div class="instructions-card">
-                    <h2><i class="fa-solid fa-circle-info"></i> ¿Cómo funciona esta herramienta?</h2>
-                    <ul class="steps-list">
-                        <li><span class="step-num">1</span> Sube el <strong>Export de Publicaciones de ML</strong> (el que trae columnas: SKU, MLA, Opción de venta, Precio comprador, Recibimos neto, Costo c/IVA, Cant. ventas, Stock).</li>
-                        <li><span class="step-num">2</span> <em>(Opcional)</em> Sube el <strong>Reporte de Ventas AR</strong> de ML para agregar las <strong>ventas del último mes</strong> por SKU.</li>
-                        <li><span class="step-num">3</span> <em>(Opcional)</em> Sube el <strong>Stock del Sistema</strong> (stock_todo) para completar el costo donde el export venga en 0.</li>
-                        <li><span class="step-num">4</span> El sistema calcula el <strong>margen real</strong> (Recibimos − Costo) por cada MLA y marca en rojo las que dan pérdida o margen bajo.</li>
-                    </ul>
-                </div>
-            </section>
-
-            <section class="upload-section">
-                <div class="upload-card" id="drop-zone-precios-pub">
-                    <div class="card-icon">
-                        <img src="https://logodownload.org/wp-content/uploads/2018/10/mercado-libre-logo.png" alt="Mercado Libre Logo" class="ml-logo">
-                    </div>
-                    <h3>Publicaciones de ML <span style="color: var(--danger, #ef4444);">*</span></h3>
-                    <p>Arrastra el Excel de publicaciones aquí o haz clic para subir.</p>
-                    <input type="file" id="file-precios-pub" accept=".xlsx, .xls, .csv" hidden>
-                    <div class="file-status" id="status-precios-pub">Sin archivo</div>
-                </div>
-
-                <div class="upload-card" id="drop-zone-precios-ventas">
-                    <div class="card-icon">
-                        <i class="fa-solid fa-chart-line"></i>
-                    </div>
-                    <h3>Ventas AR <span style="color: var(--text-secondary); font-weight: 400; font-size: 0.8rem;">(opcional)</span></h3>
-                    <p>Ventas del último mes por SKU.</p>
-                    <input type="file" id="file-precios-ventas" accept=".xlsx, .xls, .csv" hidden>
-                    <div class="file-status" id="status-precios-ventas">Sin archivo</div>
-                </div>
-
-                <div class="upload-card" id="drop-zone-precios-stock">
-                    <div class="card-icon">
-                        <i class="fa-solid fa-server"></i>
-                    </div>
-                    <h3>Stock del Sistema <span style="color: var(--text-secondary); font-weight: 400; font-size: 0.8rem;">(opcional)</span></h3>
-                    <p>Completa el costo donde falte.</p>
-                    <input type="file" id="file-precios-stock" accept=".xlsx, .xls, .csv" hidden>
-                    <div class="file-status" id="status-precios-stock">Sin archivo</div>
-                </div>
-            </section>
-
-            <section class="config-section" style="background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 16px; padding: 1.5rem; backdrop-filter: blur(10px); display: flex; flex-wrap: wrap; gap: 2rem; align-items: center; justify-content: center;">
-                <div style="display: flex; align-items: center; gap: 0.75rem;">
-                    <label for="precios-margen-min" style="font-weight: 600; color: var(--text-primary);">Margen mínimo saludable (%):</label>
-                    <input type="number" id="precios-margen-min" value="15" min="0" style="width: 80px; padding: 0.5rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-primary); color: var(--text-primary); font-family: inherit; font-size: 1rem; text-align: center;">
-                </div>
-                <div style="display: flex; align-items: center; gap: 0.75rem;" title="Solo se usa cuando el Excel no trae la columna 'Recibimos' (export plano/editor masivo). Se estima el neto restando esta comisión al precio.">
-                    <label for="precios-comision" style="font-weight: 600; color: var(--text-primary);">Comisión ML estimada (%):</label>
-                    <input type="number" id="precios-comision" value="30" min="0" max="100" step="0.5" style="width: 80px; padding: 0.5rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-primary); color: var(--text-primary); font-family: inherit; font-size: 1rem; text-align: center;">
-                </div>
-                <div style="display: flex; align-items: center; gap: 0.5rem;">
-                    <input type="checkbox" id="precios-solo-neumaticos" checked style="width: 18px; height: 18px; cursor: pointer;">
-                    <label for="precios-solo-neumaticos" style="color: var(--text-secondary); cursor: pointer; font-size: 0.95rem;">Ocultar filas sin SKU / sin costo (servicios y no-neumáticos)</label>
-                </div>
-            </section>
-
-            <section class="actions-section">
-                <button id="btn-process-precios" class="btn-primary" disabled>
-                    Analizar Precios
-                </button>
-            </section>
-
-            <section class="results-section hidden" id="results-panel-precios">
-                <div class="results-header">
-                    <h2><i class="fa-solid fa-tags"></i> Análisis de Precios por Publicación</h2>
-                    <button id="btn-download-precios" class="btn-secondary">
-                        <i class="fa-solid fa-download"></i>
-                        Descargar Análisis (Excel)
-                    </button>
-                </div>
-
-                <div class="stats-grid">
-                    <div class="stat-card">
-                        <i class="fa-solid fa-tags text-info"></i>
-                        <div class="stat-info">
-                            <span class="stat-value" id="stat-precios-total">0</span>
-                            <span class="stat-label">Publicaciones analizadas</span>
-                        </div>
-                    </div>
-                    <div class="stat-card">
-                        <i class="fa-solid fa-circle-exclamation text-danger"></i>
-                        <div class="stat-info">
-                            <span class="stat-value" id="stat-precios-perdida">0</span>
-                            <span class="stat-label">Con pérdida (neto &lt; costo)</span>
-                        </div>
-                    </div>
-                    <div class="stat-card">
-                        <i class="fa-solid fa-triangle-exclamation text-warning"></i>
-                        <div class="stat-info">
-                            <span class="stat-value" id="stat-precios-bajo">0</span>
-                            <span class="stat-label">Margen bajo</span>
-                        </div>
-                    </div>
-                    <div class="stat-card">
-                        <i class="fa-solid fa-percent text-success"></i>
-                        <div class="stat-info">
-                            <span class="stat-value" id="stat-precios-margen-prom">0%</span>
-                            <span class="stat-label">Margen promedio</span>
-                        </div>
-                    </div>
-                </div>
-
-                <section class="config-section" style="background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 12px; padding: 1rem 1.5rem; margin-bottom: 1rem; display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: center;">
-                    <input type="text" id="precios-buscar" placeholder="🔎 Buscar SKU, MLA o descripción..." style="flex: 1; min-width: 220px; padding: 0.6rem 0.9rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-primary); color: var(--text-primary); font-family: inherit; font-size: 0.95rem;">
-                    <label style="display: flex; align-items: center; gap: 0.5rem; color: var(--text-secondary); cursor: pointer; font-size: 0.95rem;">
-                        <input type="checkbox" id="precios-solo-problemas" style="width: 18px; height: 18px; cursor: pointer;">
-                        Mostrar solo problemas (pérdida o margen bajo)
-                    </label>
-                    <label style="display: flex; align-items: center; gap: 0.5rem; color: var(--text-secondary); cursor: pointer; font-size: 0.95rem;">
-                        Ordenar por:
-                        <select id="precios-orden" style="padding: 0.5rem; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-primary); color: var(--text-primary); font-family: inherit;">
-                            <option value="stock-desc" selected>Más stock</option>
-                            <option value="margenPct-asc">Margen % (peor primero)</option>
-                            <option value="margen-asc">Margen $ (peor primero)</option>
-                            <option value="sku">SKU (agrupado)</option>
-                            <option value="ventas-desc">Más vendidos</option>
-                            <option value="precio-desc">Precio más alto</option>
-                        </select>
-                    </label>
-                </section>
-
-                <div class="table-container">
-                    <table id="results-table-precios">
-                        <thead>
-                            <tr>
-                                <th>SKU</th>
-                                <th>MLA</th>
-                                <th>Opción</th>
-                                <th>Cuotas</th>
-                                <th>Descripción</th>
-                                <th style="text-align: right;">Precio comprador</th>
-                                <th style="text-align: right;">Recibimos</th>
-                                <th style="text-align: right;">Costo c/IVA</th>
-                                <th style="text-align: right;">Margen $</th>
-                                <th style="text-align: center;">Margen %</th>
-                                <th style="text-align: center;">Ventas</th>
-                                <th style="text-align: center;">Vtas mes</th>
-                                <th style="text-align: center;">Stock</th>
-                                <th style="text-align: center;">Full</th>
-                            </tr>
-                        </thead>
-                        <tbody id="results-body-precios">
-                        </tbody>
-                    </table>
-                </div>
-            </section>
-        </div>
-
         <!-- TAB COMPETENCIA ML -->
         <div id="tab-competencia" class="tab-content">
             <header class="header">
@@ -877,16 +702,11 @@
                     <table id="results-table-comp" class="comp-table">
                         <thead>
                             <tr>
-                                <th style="text-align:center;" title="Tildá las publicaciones que ya revisaste o ajustaste: la fila queda en verde">Lista</th>
-                                <th>SKU</th>
+                                <th class="comp-tick" title="Tildá las publicaciones que ya revisaste o ajustaste: la fila queda en verde">Lista</th>
                                 <th>Producto</th>
-                                <th style="text-align:center;">Stock</th>
-                                <th style="text-align:right;">Costo c/IVA</th>
-                                <th style="text-align:right;">Nuestro precio</th>
-                                <th style="text-align:right;">Recibimos</th>
-                                <th style="text-align:right;">Margen</th>
+                                <th class="comp-num">Nuestro precio</th>
+                                <th class="comp-num">Te queda</th>
                                 <th>Competidores</th>
-                                <th style="text-align:right;" title="Precio más bajo al que el neto sigue cubriendo el costo">Mínimo sin perder</th>
                                 <th>Sugerencia</th>
                             </tr>
                         </thead>

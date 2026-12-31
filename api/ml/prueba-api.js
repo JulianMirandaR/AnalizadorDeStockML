@@ -14,6 +14,8 @@ const GET_OK = [
     /^\/users\/\d+\/shipping_options\/free\?/,
     /^\/items\/MLA\d+(\?|$)/,
     /^\/item\/MLA\d+\/performance(\?|$)/,
+    /^\/items\/MLA\d+\/price_to_win(\?|$)/,
+    /^\/suggestions\/(user\/\d+\/items|items\/MLA\d+\/details)(\?|$)/,
     /^\/(marketplace\/)?advertising\/[\w\/-]+(\?|$)/,
     /^\/sites\/MLA\/(domain_discovery\/search|listing_prices|search|listing_types)(\?|$)/,
     /^\/categories\/MLA[\w-]+(\/attributes|\/technical_specs\/input)?(\?|$)/,

@@ -54,3 +54,16 @@ test('la respuesta de 15.000 publicaciones entra en el límite de Vercel', () =>
     assert.ok(Buffer.byteLength(JSON.stringify(d)) < 3e6);
     assert.deepEqual(d.filas[0][11].map(i => d.textos[i]), analizar(p).hacer);
 });
+test('stock para la auditoría: solo cubiertas activas de la cuenta', async () => {
+    await preparar();
+    await db.q("update publicaciones set sku = 'CUB' where mla in ('MLA1', 'MLA2')");
+    await db.q("update publicaciones set sku = 'CAM', categoria = 'MLA437316' where mla = 'MLA3'");
+    await db.q("update publicaciones set sku = 'FILTRO', categoria = 'MLA999' where mla = 'MLA4'");
+    await db.q("update publicaciones set sku = 'PAUSADA', estado = 'paused' where mla = 'MLA6'");
+    const cookie = 'ml_auth=' + db.firmar({ uid: 100, hasta: Date.now() + 60000 });
+    const r = await llamar(api, { url: '/api/ml/sinventas?ver=stock', cookie }); assert.equal(r.estado, 200);
+    const d = JSON.parse(r.cuerpo), skus = d.filas.map(f => f[0]);
+    assert.equal(skus.filter(s => s === 'CUB').length, 2); assert.ok(skus.includes('CAM')); assert.ok(!skus.includes('FILTRO')); assert.ok(!skus.includes('PAUSADA'));
+    assert.deepEqual(d.otros, ['FILTRO']); assert.ok(d.leido);
+    assert.equal((await llamar(api, { url: '/api/ml/sinventas?ver=stock' })).estado, 401);
+});

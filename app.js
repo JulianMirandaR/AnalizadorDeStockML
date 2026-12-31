@@ -2836,7 +2836,7 @@ btnDownloadRestock.addEventListener('click', () => {
 
     // Datos de la revisión de la mañana: nuestros precios, costos y competencia por SKU (api/_lib/competencia.js).
     // La cuenta principal los usa directo, sin subir ningún Excel; la secundaria toma de acá solo los competidores.
-    let cargandoApp = true;
+    let cargandoApp = true, filtroOtra = null;
     let deApp = null, rivalesApp = new Map();
     const automatico = () => cuenta === 'principal' && !!deApp;
     const DIAS_MANUAL = 7;   // con precios de hoy a mano, uno cargado hace más que esto ya no decide
@@ -2844,10 +2844,11 @@ btnDownloadRestock.addEventListener('click', () => {
     function todosComps(it) {
         const r = rivalesApp.get(it.sku);
         if (!r || !r.rivales.length) return compsOf(it.sku);
-        const otra = pubsCuenta.secundaria || [], ids = new Set(otra.map(p => p.mla.toUpperCase())), k = claveMedida(it.title);
-        const precios = new Set(otra.filter(p => k && claveMedida(p.title) === k).map(p => Math.round(p.precio)));
+        const crudas = pubsCuenta.secundaria || [];
+        if (!filtroOtra || filtroOtra.de !== crudas) filtroOtra = { de: crudas, es: filtroOtraCuenta(crudas) };   // publicidad.js
+        const nuestra = filtroOtra.es(it.title);
         const fecha = deApp.competencia, dia = fecha && new Date(fecha).toLocaleDateString('sv-SE');
-        const ml = r.rivales.filter(x => !(x[4] && ids.has(x[4])) && !precios.has(Math.round(x[0]))).map(([precio, titulo, vendidas, catalogo, mla], i) => ({
+        const ml = r.rivales.filter(x => !nuestra(x[0], x[4])).map(([precio, titulo, vendidas, catalogo, mla], i) => ({
             id: 'ml' + i, deMl: true, precio, titulo, vendidas, gana: !!mla, mla: mla || '', fecha: dia,
             vendedor: mla ? 'Gana el catálogo' : vendidas ? `Vendió ${vendidas}` : 'Sin ventas',
             url: catalogo ? 'https://www.mercadolibre.com.ar/p/' + catalogo : urlBusquedaMl({ title: titulo })
@@ -3406,7 +3407,7 @@ btnDownloadRestock.addEventListener('click', () => {
                     <div class="comp-sub">Para ganarle habría que ir a ${fmt$(ev.objetivo)}: recibiríamos ${fmt$(ev.recibObjetivo)} neto, ${fmt$(-ev.margenObjetivo)} menos que el costo. Lo mínimo sin perder es ${fmt$(ev.piso)}</div>`;
             case 'ganamos':
                 return `<span class="status-badge bg-warning">Ya somos más baratos</span>
-                    <div class="comp-sub">Por ${fmt$(ev.rival.precio - it.precio)}${ev.podriaSubir ? `. Se podría subir hasta ${fmt$(ev.podriaSubir)} y seguir ganando` : ''}</div>`;
+                    <div class="comp-sub">Por ${fmt$(ev.rival.precio - it.precio)}${ev.podriaSubir ? `. Se podría subir hasta ${fmt$(ev.podriaSubir)} y seguir siendo los más baratos${it.ganaCatalogo && it.ganaCatalogo.gana ? '; ojo, podrías dejar de ganar el catálogo' : ''}` : ''}</div>`;
             case 'sincosto': return `<span class="status-badge bg-info">Sin costo</span><div class="comp-sub">${it.duda ? 'El costo es dudoso: revisalo en Costos' : it.costoIva === null ? 'Falta el costo: cargalo en Costos' : 'El SKU no está en el stock del sistema'}</div>`;
             case 'sinprecio': return `<span class="status-badge bg-info">Falta precio</span><div class="comp-sub">Cargá el precio del competidor</div>`;
             default: return `<span class="comp-muted">Sin competidores</span>`;
@@ -4388,7 +4389,9 @@ btnDownloadRestock.addEventListener('click', () => {
         leidoApp = Date.now();
         if (await cargarApp()) mostrar();
     });
-    cargarApp().then(() => { cargandoApp = false; leidoApp = Date.now(); mostrar(); return consultarEstadoMl(); }).then(() => {
+    // Se usan funciones de publicidad.js, que se carga después que este archivo
+    const paginaLista = document.readyState === 'loading' ? new Promise(r => document.addEventListener('DOMContentLoaded', r, { once: true })) : null;
+    Promise.all([cargarApp(), paginaLista]).then(() => { cargandoApp = false; leidoApp = Date.now(); mostrar(); return consultarEstadoMl(); }).then(() => {
         if (mlConectado) pintarBloqueoMl();
         if (!automatico() && mlConectado && items.length && tocaActualizar() && (hayExtension() || !bloqueoReciente())) buscarCompetidoresMl({ automatica: true });
     });

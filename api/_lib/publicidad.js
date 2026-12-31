@@ -120,7 +120,7 @@ async function listar(uid) {
     // Qué cobran otros por la misma cubierta (por unidad: no sirve para los kits)
     const k = await competencia.listar(uid, c), rivales = new Map(k.skus.flatMap(s => s.mlas.map(mla => [mla, s.rivales])));
     const dia = k.competencia && new Date(k.competencia).toLocaleDateString('sv-SE', { timeZone: 'America/Argentina/Buenos_Aires' });
-    r.filas.forEach(f => { f.comp = f.cant > 1 || !rivales.has(f.mla) ? null : competencia.resumenPara(rivales.get(f.mla), f.sugerido, dia); });
+    r.filas.forEach(f => { f.comp = f.cant > 1 || !rivales.has(f.mla) ? null : { fecha: dia, precios: rivales.get(f.mla).map(r => r[4] ? [r[0], r[4]] : [r[0]]) }; });
     return { desde: guardado.desde, hasta: guardado.hasta, campanas: r.campanas, campos: CAMPOS, filas: r.filas.map(f => CAMPOS.map(k => f[k] == null ? null : f[k])) };
 }
 

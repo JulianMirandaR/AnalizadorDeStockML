@@ -15,12 +15,25 @@ function compararCompetencia(sugerido, lista, ahora) {
     if (!precios.length) return null;
     return { desde: precios[0], vendedores: precios.length, fecha, lugar: sugerido ? precios.filter(p => p >= sugerido).length * 2 >= precios.length : null };
 }
+// Lo mismo con los precios que leyó la revisión de la mañana: comp = { fecha, precios: [[precio, publicación si gana el catálogo]] }
+function resumirCompetencia(sugerido, comp, esNuestra) {
+    const precios = ((comp && comp.precios) || []).filter(([precio, mla]) => !esNuestra(precio, mla)).map(p => p[0]);
+    if (!precios.length) return null;
+    return { desde: Math.min(...precios), vendedores: precios.length, fecha: comp.fecha, lugar: sugerido ? precios.filter(p => p >= sugerido).length * 2 >= precios.length : null };
+}
+// La cuenta secundaria todavía no está conectada: sus publicaciones se reconocen por el Excel que se subió en
+// Competencia ML (por número, o por misma medida y precio), para no compararnos con nosotros mismos.
+function filtroOtraCuenta(otra) {
+    const medida = (t) => { const m = String(t || '').match(/(\d{3})\s*[/\s]\s*(\d{2})\s*[/\s]?\s*Z?R?\s*-?\s*(\d{2})(?!\d)/i); return m ? m.slice(1).join('/') : null; };
+    const ids = new Set(otra.map(p => String(p.mla).toUpperCase())), precios = new Set(otra.map(p => medida(p.title) + '|' + Math.round(p.precio)));
+    return (titulo) => { const m = medida(titulo); return (precio, mla) => !!(mla && ids.has(mla)) || !!(m && precios.has(m + '|' + Math.round(precio))); };
+}
 // Aviso de Inicio: anuncios que gastaron, pierden y tienen algo para hacer, del que más pierde al que menos.
 function anunciosQuePierden(filas) {
     const l = filas.filter(f => ['subir', 'sacar', 'precio', 'mover'].includes(f.grupo) && f.gasto > 0 && f.resultado < -0.5).sort((a, b) => a.resultado - b.resultado);
     return { lista: l, pierden: -l.reduce((s, f) => s + f.resultado, 0) };
 }
-if (typeof module !== 'undefined' && module.exports) module.exports = { compararCompetencia, anunciosQuePierden };
+if (typeof module !== 'undefined' && module.exports) module.exports = { compararCompetencia, resumirCompetencia, filtroOtraCuenta, anunciosQuePierden };
 
 if (typeof document !== 'undefined') (function () {
     const $ = (id) => document.getElementById(id);
@@ -48,10 +61,12 @@ if (typeof document !== 'undefined') (function () {
     // La comparación viene de la revisión de la mañana. Si no hay, se usa lo cargado a mano en este navegador
     // (por SKU y por unidad: no sirve para los kits).
     function sumarCompetencia(filas) {
-        let datos = {};
+        let datos = {}, otra = [];
+        try { otra = JSON.parse(localStorage.getItem('competenciaML.datos.v1')).pub2.datos || []; } catch (e) { /* sin Excel de la otra cuenta */ }
+        const nuestra = filtroOtraCuenta(otra);
         try { datos = JSON.parse(localStorage.getItem('competenciaML.v1')) || {}; } catch (e) { /* sin datos */ }
         filas.forEach(f => {
-            f.comp = f.comp || (f.sku && !(f.cant > 1) && Object.hasOwn(datos, f.sku) ? compararCompetencia(f.sugerido, datos[f.sku], new Date()) : null);
+            f.comp = resumirCompetencia(f.sugerido, f.comp, nuestra(f.titulo)) || (f.sku && !(f.cant > 1) && Object.hasOwn(datos, f.sku) ? compararCompetencia(f.sugerido, datos[f.sku], new Date()) : null);
             if (f.grupo !== 'precio' || !f.comp) return;
             const porque = f.hacer.slice(f.hacer.indexOf(': ') + 2), sube = `${plata(f.sugerido)} (+${pct(100 * (f.sugerido / f.precio - 1))})`;
             f.grupo = f.comp.lugar ? 'subir' : 'sacar';

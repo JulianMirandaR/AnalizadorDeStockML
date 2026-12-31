@@ -53,8 +53,10 @@ test('una falla de ML conserva lo anterior y lo viejo no se usa', async () => {
     assert.deepEqual(d.skus[0].rivales, []); assert.equal(d.competencia, null);
 });
 
-test('Product Ads recibe la comparación con el precio propuesto', () => {
-    const { resumenPara } = require('../api/_lib/competencia'), l = [[90], [110], [120]];
-    assert.equal(resumenPara(l, 110, '2026-01-01').lugar, true); assert.equal(resumenPara(l, 115, '').lugar, false);
-    assert.equal(resumenPara(l, null, '').lugar, null); assert.equal(resumenPara([], 1, ''), null);
+test('Product Ads compara el precio propuesto sin contar la otra cuenta', () => {
+    const { resumirCompetencia: r, filtroOtraCuenta } = require('../publicidad'), no = () => false, c = { fecha: '2026-01-01', precios: [[90, 'MLA7'], [110], [120]] };
+    assert.equal(r(110, c, no).lugar, true); assert.equal(r(115, c, no).lugar, false); assert.equal(r(null, c, no).lugar, null); assert.equal(r(1, null, no), null);
+    const f = filtroOtraCuenta([{ mla: 'MLA7', title: 'x', precio: 1 }, { mla: 'MLA8', title: T, precio: 110.2 }]);
+    assert.deepEqual(r(115, c, f(T)), { desde: 120, vendedores: 1, fecha: '2026-01-01', lugar: true });
+    assert.equal(r(115, c, f('Neumático 175/65 R14')).vendedores, 2);
 });

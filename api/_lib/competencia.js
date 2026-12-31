@@ -85,10 +85,4 @@ async function listar(uid, c) {
     return { leido: max(pubs.map(p => +new Date(p.actualizada))), competencia: max(pubs.filter(p => p.comp).map(p => +new Date(p.leida))), skus };
 }
 
-// Resumen para Product Ads. lugar: true si al menos la mitad cobra ese precio o más.
-function resumenPara(rivales, sugerido, fecha) {
-    if (!rivales.length) return null;
-    return { desde: rivales[0][0], vendedores: rivales.length, fecha, auto: true, lugar: sugerido ? rivales.filter(r => r[0] >= sugerido).length * 2 >= rivales.length : null };
-}
-
-module.exports = { CUBIERTAS, resumir, rivalesDe, catalogoDe, resumenPara, listar, base };
+module.exports = { CUBIERTAS, resumir, rivalesDe, catalogoDe, listar, base };

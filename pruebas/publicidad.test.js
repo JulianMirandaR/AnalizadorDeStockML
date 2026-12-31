@@ -43,3 +43,13 @@ test('la revisión diaria lee la publicidad (más de una página) y la pantalla 
     const r = await llamar(api, { url: '/api/ml/sinventas?ver=publicidad', cookie }); assert.equal(r.estado, 200); assert.equal(JSON.parse(r.cuerpo).filas.length, 621);
     assert.equal((await llamar(api, { url: '/api/ml/sinventas?ver=publicidad' })).estado, 401);
 });
+
+test('compara el precio sugerido con la competencia', () => {
+    const { compararCompetencia: c } = require('../publicidad'), hoy = new Date('2026-12-31T12:00:00'), x = (precio, vendedor, fecha = '2026-12-28') => ({ precio, vendedor, fecha });
+    assert.deepEqual(c(100, [x(90, 'A'), x(120, 'B'), x(130, 'C')], hoy), { desde: 90, vendedores: 3, fecha: '2026-12-28', lugar: true });
+    assert.equal(c(100, [x(90, 'A'), x(95, 'B'), x(130, 'C')], hoy).lugar, false);
+    // Cuenta vendedores, no publicaciones, y toma la fecha más vieja usada
+    assert.deepEqual(c(100, [x(90, 'A'), x(200, 'A'), x(300, 'A'), x(95, 'B', '2026-12-22')], hoy), { desde: 90, vendedores: 2, fecha: '2026-12-22', lugar: false });
+    assert.equal(c(100, [x(120, 'A', '2026-12-10'), x(0, 'B'), { precio: 5, vendedor: 'C' }, null], hoy), null);
+    assert.equal(c(100, undefined, hoy), null); assert.equal(c(null, [x(90, 'A')], hoy).lugar, null);
+});

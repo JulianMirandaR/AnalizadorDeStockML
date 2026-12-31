@@ -49,7 +49,7 @@ function analizar(anuncios, campanas, pubs) {
     const filas = anuncios.map(a => {
         const p = pub.get(a.mla), c = camp.get(String(a.campana)), m = margen(p), objetivo = c ? c.objetivo : null;
         const resultado = m == null ? null : a.venta * m / 100 - a.gasto, probado = a.clics * conv >= REGLAS.ventasEsperadas;
-        const f = { mla: a.mla, titulo: (p && p.titulo) || a.titulo, sku: p && p.sku, precio: p ? p.precio : a.precio, stock: p ? p.stock : null, campana: c ? c.nombre : null,
+        const f = { mla: a.mla, titulo: (p && p.titulo) || a.titulo, sku: p && p.sku, precio: p ? p.precio : a.precio, cant: p ? p.cant : null, stock: p ? p.stock : null, campana: c ? c.nombre : null,
             gasto: a.gasto, clics: a.clics, venta: a.venta, unidades: a.unidades, solas: a.organicas, margen: m, resultado, destino: null, sugerido: null };
         const pon = (grupo, hacer, mas) => Object.assign(f, { grupo, hacer }, mas);
         if (a.estado !== 'active' || !p) return pon('detenido', 'Nada: el anuncio está detenido (pausada, sin stock o fuera de campaña)');
@@ -81,7 +81,7 @@ function analizar(anuncios, campanas, pubs) {
     const nuevas = pubs.filter(p => !corriendo.has(p.mla) && p.stock > 1 && p.vendidas > 0 && margen(p) > 0).map(p => {
         const m = margen(p), a = dato.get(p.mla), d = destino(a, p, m / REGLAS.aire);
         if (!d && m / REGLAS.aire < minimo) return null; // no le queda margen para ninguna campaña
-        return { mla: p.mla, titulo: p.titulo, sku: p.sku, precio: p.precio, stock: p.stock, campana: null, gasto: a ? a.gasto : 0, clics: a ? a.clics : 0, venta: a ? a.venta : 0,
+        return { mla: p.mla, titulo: p.titulo, sku: p.sku, precio: p.precio, cant: p.cant, stock: p.stock, campana: null, gasto: a ? a.gasto : 0, clics: a ? a.clics : 0, venta: a ? a.venta : 0,
             unidades: a ? a.unidades : 0, solas: p.vendidas, margen: m, resultado: null, destino: d ? d.nombre : null, sugerido: null, grupo: 'agregar',
             hacer: `${d ? `Agregarla a «${d.nombre}»` : `Agregarla a una campaña que gaste hasta ${pct(m / REGLAS.aire)}`}: vendió ${p.vendidas} u. en 90 días y le queda ${pct(m)}`,
             orden: p.vendidas * p.precio * (m - (d ? d.objetivo : minimo)) };
@@ -99,7 +99,7 @@ function analizar(anuncios, campanas, pubs) {
     return { filas: todas, campanas: resumen };
 }
 
-const CAMPOS = ['mla', 'sku', 'titulo', 'precio', 'stock', 'campana', 'gasto', 'clics', 'venta', 'unidades', 'solas', 'margen', 'resultado', 'grupo', 'hacer', 'destino', 'sugerido'];
+const CAMPOS = ['mla', 'sku', 'titulo', 'precio', 'cant', 'stock', 'campana', 'gasto', 'clics', 'venta', 'unidades', 'solas', 'margen', 'resultado', 'grupo', 'hacer', 'destino', 'sugerido'];
 async function listar(uid) {
     await costos.preparar();
     const [guardado] = await db.q('select desde::text as desde, hasta::text as hasta, campanas, anuncios from publicidad where uid = $1', [uid]);

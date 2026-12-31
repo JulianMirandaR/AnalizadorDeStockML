@@ -1,5 +1,23 @@
 // Pantalla "Product Ads": gasto y resultado de campañas y anuncios, y qué conviene hacer. No modifica nada.
-(function () {
+// Compara el precio que cubre la publicidad con lo que cobran otros vendedores (se guardan en Competencia ML).
+// lugar: true si al menos la mitad de los vendedores está a ese precio o más caro.
+function compararCompetencia(sugerido, lista, ahora) {
+    const DIAS = 15, porVendedor = new Map();
+    let fecha = '';
+    (Array.isArray(lista) ? lista : []).forEach(x => {
+        const dia = String(x && x.fecha || '').slice(0, 10), edad = (ahora - new Date(dia + 'T00:00:00')) / 864e5;
+        if (!(x && x.precio > 0) || !(edad >= -1 && edad <= DIAS)) return;
+        const v = x.vendedor || x.mla || x.id;
+        if (!porVendedor.has(v) || x.precio < porVendedor.get(v)) porVendedor.set(v, x.precio);
+        if (!fecha || dia < fecha) fecha = dia;
+    });
+    const precios = [...porVendedor.values()].sort((a, b) => a - b);
+    if (!precios.length) return null;
+    return { desde: precios[0], vendedores: precios.length, fecha, lugar: sugerido ? precios.filter(p => p >= sugerido).length * 2 >= precios.length : null };
+}
+if (typeof module !== 'undefined' && module.exports) module.exports = { compararCompetencia };
+
+if (typeof document !== 'undefined') (function () {
     const $ = (id) => document.getElementById(id);
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const n = (x) => Number(x || 0).toLocaleString('es-AR');
@@ -9,8 +27,9 @@
     const fecha = (f) => f ? f.split('-').reverse().slice(0, 2).map(Number).join('/') : '';
     const POR_PAGINA = 100;
     const GRUPOS = {
+        subir: ['Subir precio', 'La competencia está más cara'],
         sacar: ['Sacar', 'Gastan más de lo que dejan'],
-        precio: ['Subir precio o sacar', 'Con una suba chica alcanza'],
+        precio: ['Subir o sacar', 'Falta ver la competencia'],
         mover: ['Mover', 'Van mejor en otra campaña'],
         agregar: ['Agregar', 'Se venden y tienen margen'],
         bien: ['Dejar', 'Venden y cubren el anuncio'],
@@ -21,6 +40,18 @@
     let filas = [], campanas = [], grupo = '', visibles = POR_PAGINA, cargada = false;
     const link = (f) => `https://articulo.mercadolibre.com.ar/${f.mla.replace(/^MLA/, 'MLA-')}`;
 
+    // Los precios de otros vendedores están en este navegador, por SKU y por unidad: no sirven para los kits
+    function sumarCompetencia() {
+        let datos = {};
+        try { datos = JSON.parse(localStorage.getItem('competenciaML.v1')) || {}; } catch (e) { /* sin datos */ }
+        filas.forEach(f => {
+            f.comp = f.sku && !(f.cant > 1) && Object.hasOwn(datos, f.sku) ? compararCompetencia(f.sugerido, datos[f.sku], new Date()) : null;
+            if (f.grupo !== 'precio' || !f.comp) return;
+            const porque = f.hacer.slice(f.hacer.indexOf(': ') + 2), sube = `${plata(f.sugerido)} (+${pct(100 * (f.sugerido / f.precio - 1))})`;
+            f.grupo = f.comp.lugar ? 'subir' : 'sacar';
+            f.hacer = f.comp.lugar ? `Subirla a ${sube}: ${porque}` : `Sacarla: ${porque}. Para cubrirlo tendría que costar ${sube} y la mayoría vende más barato`;
+        });
+    }
     function filtradas(sinGrupo) {
         const q = $('pa-buscar').value.trim().toLowerCase(), c = $('pa-campana').value;
         return filas.filter(f => (sinGrupo || !grupo || f.grupo === grupo) && (!c || f.campana === c || f.destino === c) && (!q || `${f.sku || ''} ${f.titulo || ''} ${f.mla}`.toLowerCase().includes(q)));
@@ -52,9 +83,9 @@
         $('pa-filas').innerHTML = l.slice(0, visibles).map(f => `<tr>
             <td class="sv-prod"><a href="${esc(link(f))}" target="_blank" rel="noopener">${esc(f.titulo || f.mla)}</a><small>${esc(f.sku || 'Sin SKU')} · ${esc(f.mla)}</small>${f.campana ? `<small>${esc(f.campana)}</small>` : ''}</td>
             <td class="sv-hacer">${esc(f.hacer)}</td>
+            <td class="sv-num">${plata(f.precio)}${f.comp ? `<small>Otros desde ${plata(f.comp.desde)}</small><small>${n(f.comp.vendedores)} ${f.comp.vendedores === 1 ? 'vendedor' : 'vendedores'} · ${fecha(f.comp.fecha)}</small>` : ''}</td>
             <td class="sv-num">${plata(f.gasto)}<small>${n(f.clics)} clics</small></td>
-            <td class="sv-num">${plata(f.venta)}<small>${n(f.unidades)} u.</small></td>
-            <td class="sv-num">${n(f.solas)} u.${f.grupo === 'agregar' ? '<small>en 90 días</small>' : ''}</td>
+            <td class="sv-num">${plata(f.venta)}${f.grupo === 'agregar' ? `<small>${n(f.solas)} u. en 90 días</small>` : `<small>${n(f.unidades)} u. con anuncio</small><small>${n(f.solas)} u. sin anuncio</small>`}</td>
             <td class="sv-num${mal(f.margen)}">${pct(f.margen)}</td>
             <td class="sv-num${mal(f.resultado)}">${plata(f.resultado)}</td></tr>`).join('') || '<tr><td colspan="7" class="sv-vacio">No hay anuncios con estos filtros.</td></tr>';
         $('pa-cantidad').textContent = l.length > visibles ? `Mostrando ${n(visibles)} de ${n(l.length)}` : `${n(l.length)} ${l.length === 1 ? 'anuncio' : 'anuncios'}`;
@@ -78,6 +109,7 @@
         if (!d.activa) return avisar('La actualización diaria todavía no está activada.');
         if (d.sinDatos) { cargada = false; return avisar('Todavía no hay datos de publicidad de esta cuenta. Se leen en la próxima revisión diaria.'); }
         filas = d.filas.map(v => Object.fromEntries(d.campos.map((c, i) => [c, v[i]]))); campanas = d.campanas;
+        sumarCompetencia();
         grupo = Object.keys(GRUPOS).find(k => filas.some(f => f.grupo === k)) || ''; visibles = POR_PAGINA;
         $('pa-campana').innerHTML = '<option value="">Todas</option>' + campanas.map(c => `<option>${esc(c.nombre)}</option>`).join('');
         $('pa-cuenta').innerHTML = d.cuentas.map(c => `<option value="${esc(c.uid)}"${c.uid === d.cuenta ? ' selected' : ''}>${esc(c.nick || c.uid)}</option>`).join('');
@@ -89,10 +121,10 @@
         const r2 = (x) => x == null ? '' : Math.round(x * 100) / 100;
         const ws = XLSX.utils.json_to_sheet(ordenar(filtradas()).map(f => ({
             Recomendación: GRUPOS[f.grupo][0], 'Qué hacer': f.hacer, SKU: f.sku || '', Publicación: f.mla, Título: f.titulo, 'Campaña actual': f.campana || '', 'Campaña sugerida': f.destino || '',
-            Precio: f.precio, 'Precio sugerido': f.sugerido ?? '', Gasto: r2(f.gasto), Clics: f.clics, 'Ventas con anuncio': r2(f.venta), 'Unidades con anuncio': f.unidades, 'Unidades sin anuncio': f.solas,
+            Precio: f.precio, 'Precio sugerido': f.sugerido ?? '', 'Competencia desde': f.comp ? f.comp.desde : '', Vendedores: f.comp ? f.comp.vendedores : '', 'Fecha competencia': f.comp ? f.comp.fecha : '', Gasto: r2(f.gasto), Clics: f.clics, 'Ventas con anuncio': r2(f.venta), 'Unidades con anuncio': f.unidades, 'Unidades sin anuncio': f.solas,
             'Te queda %': r2(f.margen), Resultado: r2(f.resultado), Stock: f.stock ?? '', Link: link(f)
         })));
-        ws['!cols'] = [20, 70, 20, 16, 55, 30, 30, 12, 14, 12, 8, 16, 16, 16, 12, 12, 8, 55].map(wch => ({ wch }));
+        ws['!cols'] = [20, 70, 20, 16, 55, 30, 30, 12, 14, 16, 11, 16, 12, 8, 16, 16, 16, 12, 12, 8, 55].map(wch => ({ wch }));
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, 'Product Ads');
         XLSX.writeFile(wb, `Product_Ads_${new Date().toLocaleDateString('sv-SE')}.xlsx`);
@@ -110,6 +142,8 @@
     });
     $('pa-mas').addEventListener('click', () => { visibles += POR_PAGINA; pintar(); });
     $('pa-excel').addEventListener('click', excel);
+    // Si en Competencia ML se actualizaron precios, al volver se leen de nuevo
+    document.addEventListener('seccion', () => { if (cargada && filas.length && !$('tab-publicidad').classList.contains('active')) cargada = false; });
     const alEntrar = () => { if (!cargada && $('tab-publicidad').classList.contains('active')) { cargada = true; cargar(); } };
     document.addEventListener('seccion', alEntrar);
     window.addEventListener('message', (e) => { if (e.origin === location.origin && e.data && e.data.tipo === 'ml-login' && e.data.ok) { cargada = false; alEntrar(); } });

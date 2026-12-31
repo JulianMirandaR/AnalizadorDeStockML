@@ -41,7 +41,7 @@
             <td class="sv-prod">${esc(c.nombre)}${c.estado === 'active' ? '' : '<small>Pausada</small>'}</td>
             <td class="sv-num">${n(c.anuncios)}</td><td class="sv-num">${plata(c.gasto)}</td><td class="sv-num">${plata(c.venta)}</td>
             <td class="sv-num">${pct(c.objetivo)}</td><td class="sv-num">${pct(c.acos)}</td><td class="sv-num${mal(c.margen)}">${pct(c.margen)}</td>
-            <td class="sv-num${mal(c.resultado)}">${plata(c.resultado)}${c.resultado != null && c.medido < 0.95 ? `<small>sobre el ${Math.round(c.medido * 100)}% del gasto</small>` : ''}</td></tr>`).join('');
+            <td class="sv-num${mal(c.resultado)}">${plata(c.resultado)}${c.resultado == null ? '' : c.medido > 1.02 ? '<small>incluye gasto en otra campaña</small>' : c.medido < 0.95 ? `<small>sobre el ${Math.round(c.medido * 100)}% del gasto</small>` : ''}</td></tr>`).join('');
     }
     function pintar() {
         const base = filtradas(true), c = Object.fromEntries(Object.keys(GRUPOS).map(k => [k, base.filter(f => f.grupo === k).length]));

@@ -37,12 +37,25 @@ function costoDe(prov, fila, reglas) {
 // Unidades que se venden juntas: del SKU (kitx4-29104, FRI84764-x2) o del título (Kit 2 Discos, Bujía X10)
 function unidadesTitulo(t) {
     t = String(t || '').toLowerCase();
-    let m = t.match(/\b(?:kit|juego|set|pack|combo)\s*(?:de\s*)?x?\s*(\d{1,2})\b(?!\s*(?:pzas|piezas|pz|mm|cm|en))/);
+    let m = t.match(/\b(?:kits?|juegos?|set|pack|combo)\s*(?:de\s*)?x?\s*(\d{1,2})\b(?!\s*(?:pzas|piezas|pz|mm|cm|en))/);
     if (!m && !/\bbmw\b/.test(t)) m = t.match(/\bx\s?(2|4|6|8|10|12)\b(?!\s*(?:pzas|piezas|pz|mm|cm|l\b|lt|litros|\d))/);
     if (!m) m = t.match(/^(\d{1,2})\s+(?:buj|disc|amort|neum|cubie|past|tacos|resor|espir)/) || t.match(/\b(\d{1,2})\s*(?:u|un|unidades)\s*$/);
     if (!m && /^par\b/.test(t)) return 2;
     const n = m ? Number(m[1]) : 1;
     return n >= 2 && n <= 12 ? n : 1;
+}
+// Piezas que la lista cobra de a una y que en Mercado Libre, si dice "Kit" sin aclarar cuántas, van de a dos
+const DE_A_PARES = /^(ESPIRAL|DISCO|AMORTIGUADOR|CAMPANA|CAZOLETA|BIELETA|EXTREMO|ROTULA|BUJE|MAZA)\b/;
+const sinTildes = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+const POCO_COSTO = 0.42; // en Etman el costo ronda el 55-65% del precio: si no llega a esto, suelen ser varias unidades
+// Señales de que el producto de la lista no es el que se vende
+const medida = (t) => { const m = sinTildes(t).match(/(\d{3})\s*[/\s]\s*(\d{2})\s*[/\s]?\s*Z?R?\s*-?\s*(\d{2})(?!\d)/); return m ? `${m[1]}/${m[2]} R${m[3]}` : null; };
+const hojaTitulo = (t) => { const m = sinTildes(t).match(/(\d)\s*(?:RA|DA|TA|ER|°|º)\.?\s*HOJA/) || sinTildes(t).match(/HOJA\s*(\d)\b/); return m ? m[1] : null; };
+function dudaDe(p, prov, detalle, costo, unaSupuesta) {
+    if (prov === 'stock') { const a = medida(p.titulo), b = medida(detalle); if (a && b && a !== b) return `El SKU es de otra medida: ${b}`; }
+    if (prov === 'asicha') { const a = hojaTitulo(p.titulo), b = (String(detalle).match(/^(\d)\*/) || [])[1]; if (a && b && a !== b) return `El SKU es de la hoja ${b} y el título dice ${a}`; }
+    if (prov === 'etman' && unaSupuesta && p.precio > 0 && costo < p.precio * POCO_COSTO) return 'Parece traer más de una unidad';
+    return null;
 }
 function partirSku(sku) {
     let s = String(sku || '').trim(), cant = 0, m;
@@ -58,7 +71,8 @@ function indice(filas) {
 }
 
 // Devuelve por publicación: { prov, fila, unidad, cant, costo } o { falta: motivo }
-function cruzar(pubs, listas) {
+// correcciones: { MLA: { cant, unidad } } que cargó la persona; mandan sobre lo calculado
+function cruzar(pubs, listas, correcciones = {}) {
     const ind = {}, reglas = {};
     listas.forEach(l => { if (l.filas) ind[l.proveedor] = indice(l.filas); reglas[l.proveedor] = l.reglas; });
     // El número inicial del SKU indica la marca de Etman (756-… = Fras-le). Se aprende de los códigos que no se repiten.
@@ -87,7 +101,7 @@ function cruzar(pubs, listas) {
         const fila = elegir(r, m && m[1]);
         return fila ? { prov: 'etman', fila } : { falta: 'Código repetido' };
     };
-    return pubs.map(p => {
+    const calcular = (p, fija) => {
         if (!p.sku) return { falta: 'Sin SKU' };
         const s = partirSku(p.sku), partes = s.codigo.split('@').filter(q => clave(q));
         if (!partes.length) return { falta: 'Sin SKU' };
@@ -98,8 +112,16 @@ function cruzar(pubs, listas) {
         const suma = unidades.reduce((a, b) => a + b, 0);
         // Si la lista ya vende el juego armado, o el SKU detalla cada pieza, el título no multiplica
         const armado = partes.length > 1 || /^\s*(juego|kit|set|par)\b/i.test(r[0].fila[3] || '');
-        const cant = s.cant || (armado ? 1 : unidadesTitulo(p.titulo));
-        return { prov: r[0].prov, detalle: r[0].fila[3] || '', unidad: Math.round(suma), cant, costo: Math.round(suma * cant) };
+        const detalle = r[0].fila[3] || '', par = /\bkit\b/i.test(p.titulo) && DE_A_PARES.test(sinTildes(detalle)) ? 2 : 1;
+        const cant = fija || s.cant || (armado ? 1 : Math.max(unidadesTitulo(p.titulo), par)), costo = Math.round(suma * cant);
+        return { prov: r[0].prov, detalle, unidad: Math.round(suma), cant, costo, duda: fija ? null : dudaDe(p, r[0].prov, detalle, costo, cant === 1 && !s.cant && !armado) };
+    };
+    return pubs.map(p => {
+        const c = Object.hasOwn(correcciones, p.mla) ? correcciones[p.mla] : null;
+        if (!c) return calcular(p);
+        const x = calcular(p, c.cant);
+        if (!c.unidad) return { ...x, manual: true };
+        return { prov: x.prov, detalle: x.detalle || '', unidad: c.unidad, cant: c.cant, costo: Math.round(c.unidad * c.cant), manual: true };
     });
 }
 
@@ -113,7 +135,7 @@ function ganancia(p, costo, cargos) {
 function grupoDe(precio, x, g) {
     if (x.falta) return 'sin';
     if (!(precio > 0)) return 'sin';
-    if (precio < x.costo / 3 || precio > x.costo * 6) return 'dudoso';
+    if (x.duda || (!x.manual && (precio < x.costo / 3 || precio > x.costo * 6))) return 'dudoso';
     if (precio < x.costo) return 'pierde';
     if (!g) return 'medir';
     return g.queda < 0 ? 'pierde' : g.queda < precio * POCO ? 'poco' : 'bien';
@@ -134,6 +156,15 @@ function validarCargos(c) {
     const parte = (x) => typeof x === 'number' && x >= 0 && x <= 0.5;
     if (!c || !parte(c.impuestos) || !parte(c.cupones)) throw invalido('Los porcentajes tienen que estar entre 0 y 50');
     return { impuestos: c.impuestos, cupones: c.cupones };
+}
+// c: { mla, cant, unidad } (unidad: costo con IVA de una, opcional) o { mla, borrar: true }
+async function guardarCorreccion(c) {
+    if (!c || !/^MLA\d{1,15}$/.test(c.mla)) throw invalido('La publicación no es válida');
+    if (c.borrar) { await db.q("update listas_costos set reglas = reglas - $1::text where proveedor = 'correcciones'", [c.mla]); return; }
+    if (!Number.isInteger(c.cant) || c.cant < 1 || c.cant > 100) throw invalido('Las unidades tienen que ser un número entre 1 y 100');
+    if (c.unidad != null && !(typeof c.unidad === 'number' && c.unidad > 0 && c.unidad < 1e9)) throw invalido('El costo tiene que ser un número mayor que cero');
+    await db.q(`insert into listas_costos (proveedor, reglas) values ('correcciones', $1::jsonb)
+        on conflict (proveedor) do update set reglas = coalesce(listas_costos.reglas, '{}'::jsonb) || excluded.reglas`, [JSON.stringify({ [c.mla]: { cant: c.cant, unidad: c.unidad || null } })]);
 }
 // Qué cambió contra la lista anterior
 function comparar(antes, ahora) {
@@ -166,14 +197,14 @@ const guardarReglas = async (prov, reglas) => db.q(`insert into listas_costos (p
 const guardarCargos = async (c) => db.q(`insert into listas_costos (proveedor, reglas) values ('cargos', $1::jsonb)
     on conflict (proveedor) do update set reglas = excluded.reglas`, [JSON.stringify(validarCargos(c))]);
 
-const CAMPOS = ['mla', 'sku', 'titulo', 'precio', 'stock', 'grupo', 'prov', 'unidad', 'cant', 'costo', 'falta', 'detalle', 'comision', 'cuotas', 'envio', 'cargos', 'queda', 'minimo'];
+const CAMPOS = ['mla', 'sku', 'titulo', 'precio', 'stock', 'grupo', 'prov', 'unidad', 'cant', 'costo', 'falta', 'detalle', 'comision', 'cuotas', 'envio', 'cargos', 'queda', 'minimo', 'duda', 'manual'];
 async function listar(uid) {
     const [listas, pubs] = await Promise.all([
         db.q('select proveedor, archivo, subida, filas, reglas, cambio from listas_costos'),
         db.q(`select mla, sku, titulo, precio::float as precio, coalesce(stock, 0) as stock, comision::float as comision, cuotas::float as cuotas, cargo_fijo::float as "cargoFijo", envio::float as envio from publicaciones where uid = $1 and estado = 'active' order by mla`, [uid])
     ]);
     const cargos = { ...CARGOS, ...(listas.find(l => l.proveedor === 'cargos') || {}).reglas };
-    const r = cruzar(pubs, listas), g = pubs.map((p, i) => ganancia(p, r[i].costo, cargos));
+    const r = cruzar(pubs, listas, (listas.find(l => l.proveedor === 'correcciones') || {}).reglas || {}), g = pubs.map((p, i) => ganancia(p, r[i].costo, cargos));
     return {
         cargos, poco: POCO,
         listas: Object.entries(PROVEEDORES).map(([id, p]) => {
@@ -185,4 +216,4 @@ async function listar(uid) {
     };
 }
 
-module.exports = { PROVEEDORES, CARGOS, ganancia, guardarCargos, preparar, costoDe, unidadesTitulo, partirSku, cruzar, grupoDe, guardarLista, guardarReglas, listar };
+module.exports = { PROVEEDORES, CARGOS, ganancia, guardarCorreccion, guardarCargos, preparar, costoDe, unidadesTitulo, partirSku, cruzar, grupoDe, guardarLista, guardarReglas, listar };

@@ -1,5 +1,5 @@
 // Listas de costos de los proveedores, para la pantalla "Costos".
-// GET ?cuenta=ID: publicaciones con su costo.  POST (JSON comprimido con gzip): { proveedor, archivo, filas, confirmar } { proveedor, reglas } o { cargos }.
+// GET ?cuenta=ID: publicaciones con su costo.  POST (JSON comprimido con gzip): { proveedor, archivo, filas, confirmar } { proveedor, reglas }, { cargos } o { correccion }.
 const zlib = require('zlib');
 const ml = require('../_lib/ml');
 const db = require('../_lib/db');
@@ -25,10 +25,11 @@ module.exports = async (req, res) => {
         if (req.method === 'POST') {
             let d;
             try { d = await leerCuerpo(req); } catch (e) { return ml.json(res, 400, { error: 'No se pudo leer el archivo enviado.' }); }
-            if (!d.cargos && !Object.hasOwn(costos.PROVEEDORES, d.proveedor)) return ml.json(res, 400, { error: 'Ese proveedor no existe.' });
+            if (!d.cargos && !d.correccion && !Object.hasOwn(costos.PROVEEDORES, d.proveedor)) return ml.json(res, 400, { error: 'Ese proveedor no existe.' });
             await costos.preparar();
             try {
                 if (d.cargos) { await costos.guardarCargos(d.cargos); return ml.json(res, 200, { guardada: true }); }
+                if (d.correccion) { await costos.guardarCorreccion(d.correccion); return ml.json(res, 200, { guardada: true }); }
                 if (d.reglas) { await costos.guardarReglas(d.proveedor, d.reglas); return ml.json(res, 200, { guardada: true }); }
                 return ml.json(res, 200, await costos.guardarLista(d.proveedor, d.archivo, d.filas, d.confirmar === true));
             } catch (e) {

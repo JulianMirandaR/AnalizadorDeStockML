@@ -39,7 +39,7 @@
     const GRUPOS = {
         pierde: ['Pierde plata', 'No cubre el costo y los cargos'],
         poco: ['Gana poco', 'Queda menos del 10% del precio'],
-        dudoso: ['Para revisar', 'Diferencia enorme: puede ser el código o la cantidad'],
+        dudoso: ['Para revisar', 'El costo puede estar mal: confirmalo'],
         bien: ['Gana bien', 'Queda 10% del precio o más'],
         medir: ['Falta medir', 'Se completa en la próxima revisión diaria'],
         sin: ['Sin costo', 'No está en ninguna lista']
@@ -76,8 +76,8 @@
         const l = ordenar(filtradas());
         $('co-filas').innerHTML = l.slice(0, visibles).map(f => `<tr>
             <td class="sv-prod"><a href="${esc(link(f))}" target="_blank" rel="noopener">${esc(f.titulo || f.mla)}</a><small>${esc(f.sku || 'Sin SKU')} · ${esc(f.mla)}</small></td>
-            <td class="co-prov">${f.falta ? `<span class="sv-tenue">${esc(f.falta)}</span>` : `${esc(nombreProv(f.prov))}<small>${esc(f.detalle)}</small>`}</td>
-            <td class="sv-num">${plata(f.costo)}${f.cant > 1 ? `<small>${n(f.cant)} × ${plata(f.unidad)}</small>` : ''}</td>
+            <td class="co-prov">${f.falta ? `<span class="sv-tenue">${esc(f.falta)}</span>` : `${esc(nombreProv(f.prov))}<small>${esc(f.detalle)}</small>`}${f.duda ? `<small class="co-duda">${esc(f.duda)}</small>` : ''}</td>
+            <td class="sv-num">${plata(f.costo)}${f.cant > 1 ? `<small>${n(f.cant)} × ${plata(f.unidad)}</small>` : ''}${f.manual ? '<small>Corregido por vos</small>' : ''}<button type="button" class="co-corregir" data-corregir="${esc(f.mla)}" aria-label="Corregir el costo de ${esc(f.titulo || f.mla)}">Corregir</button></td>
             <td class="sv-num">${plata(f.precio)}</td>
             <td class="sv-num">${plata(f.cargos)}${detalleCargos(f)}</td>
             <td class="sv-num${f.queda < 0 ? ' co-mal' : ''}">${plata(f.queda)}${f.queda == null ? '' : `<small>${pct(f.queda / f.precio)} del precio</small>${f.queda < 0 && f.minimo ? `<small>No pierde desde ${plata(f.minimo)}</small>` : ''}`}</td>
@@ -185,12 +185,31 @@
         if (s.isConfirmed) await cargar(cuenta, true);
     }
 
+    async function corregir(mla) {
+        const f = filas.find(x => x.mla === mla); if (!f) return;
+        const s = await Swal.fire({
+            title: 'Corregir el costo', customClass: { popup: 'co-reglas' }, showCancelButton: true, confirmButtonText: 'Guardar', cancelButtonText: 'Cancelar', focusConfirm: false,
+            showDenyButton: !!f.manual, denyButtonText: 'Quitar corrección',
+            html: `<p>${esc(f.titulo || f.mla)}</p>${f.duda ? `<p class="co-duda">${esc(f.duda)}</p>` : ''}<label for="co-x-cant">¿Cuántas unidades trae la publicación?</label><input id="co-x-cant" class="swal2-input" inputmode="numeric" value="${n(f.cant || 1)}" autocomplete="off">
+                <label for="co-x-uni">Costo de cada una, con IVA</label><input id="co-x-uni" class="swal2-input" inputmode="decimal" placeholder="${f.unidad ? 'Vacío: usa la lista (' + esc(plata(f.unidad)) + ')' : 'Por ejemplo 45000'}" autocomplete="off"><p>Si escribís el costo, queda fijo aunque subas listas nuevas. Si lo dejás vacío, sigue a la lista.</p>`,
+            preConfirm: async () => {
+                const cant = Number($('co-x-cant').value.trim()), t = $('co-x-uni').value.trim(), unidad = t ? Number(t.replace(/[$\s]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')) : null;
+                if (!Number.isInteger(cant) || cant < 1 || cant > 100) return Swal.showValidationMessage('Escribí cuántas unidades trae, por ejemplo 2');
+                if (t && !(unidad > 0)) return Swal.showValidationMessage('Escribí el costo solo con números, por ejemplo 45000');
+                if (!t && f.falta) return Swal.showValidationMessage('No está en ninguna lista: escribí el costo');
+                try { return await enviar({ correccion: { mla, cant, unidad } }); } catch (e) { Swal.showValidationMessage(e.message); }
+            },
+            preDeny: async () => { try { return await enviar({ correccion: { mla, borrar: true } }); } catch (e) { Swal.showValidationMessage(e.message); return false; } }
+        });
+        if (s.isConfirmed || s.isDenied) { const v = visibles; await cargar(cuenta, true); visibles = v; pintar(); }
+    }
+
     function excel() {
         const ws = XLSX.utils.json_to_sheet(ordenar(filtradas()).map(f => ({
             SKU: f.sku || '', Publicación: f.mla, Título: f.titulo, Estado: GRUPOS[f.grupo][0], Proveedor: f.falta || nombreProv(f.prov), 'Producto del proveedor': f.detalle || '',
-            'Costo unitario c/IVA': f.unidad ?? '', Cantidad: f.cant ?? '', 'Costo total c/IVA': f.costo ?? '', 'Precio ML': f.precio ?? '', 'Comisión %': f.comision == null ? '' : +(f.comision * 100).toFixed(2), 'Cuotas %': f.cuotas == null ? '' : +(f.cuotas * 100).toFixed(2), Envío: f.envio ?? '', 'Total de cargos': f.cargos ?? '', 'Te queda': f.queda ?? '', '% del precio': f.queda == null ? '' : +(f.queda / f.precio * 100).toFixed(1), 'Precio para no perder': f.minimo ?? '', Stock: f.stock, Link: link(f)
+            'A revisar': f.duda || '', 'Costo unitario c/IVA': f.unidad ?? '', Cantidad: f.cant ?? '', 'Costo total c/IVA': f.costo ?? '', 'Precio ML': f.precio ?? '', 'Comisión %': f.comision == null ? '' : +(f.comision * 100).toFixed(2), 'Cuotas %': f.cuotas == null ? '' : +(f.cuotas * 100).toFixed(2), Envío: f.envio ?? '', 'Total de cargos': f.cargos ?? '', 'Te queda': f.queda ?? '', '% del precio': f.queda == null ? '' : +(f.queda / f.precio * 100).toFixed(1), 'Precio para no perder': f.minimo ?? '', Stock: f.stock, Link: link(f)
         })));
-        ws['!cols'] = [20, 16, 55, 22, 20, 45, 18, 10, 18, 14, 12, 10, 12, 14, 14, 12, 20, 8, 55].map(wch => ({ wch }));
+        ws['!cols'] = [20, 16, 55, 22, 20, 45, 35, 18, 10, 18, 14, 12, 10, 12, 14, 14, 12, 20, 8, 55].map(wch => ({ wch }));
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, 'Costos');
         XLSX.writeFile(wb, `Costos_ML_${new Date().toLocaleDateString('sv-SE')}.xlsx`);
@@ -208,6 +227,7 @@
     });
     $('co-listas').addEventListener('click', (e) => { const b = e.target.closest('[data-reglas]'); if (b) editarReglas(b.dataset.reglas); });
     $('co-cargos').addEventListener('click', (e) => { if (e.target.closest('button')) editarCargos(); });
+    $('co-filas').addEventListener('click', (e) => { const b = e.target.closest('[data-corregir]'); if (b) corregir(b.dataset.corregir); });
     $('co-mas').addEventListener('click', () => { visibles += POR_PAGINA; pintar(); });
     $('co-excel').addEventListener('click', excel);
     $('co-elegir').addEventListener('click', () => $('co-archivos').click());

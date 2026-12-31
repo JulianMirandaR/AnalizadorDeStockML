@@ -963,3 +963,8 @@ tbody tr:hover {
 .pa-ayuda { margin-top: 0.75rem; color: var(--text-secondary); font-size: 0.9rem; line-height: 1.5; }
 .pa-ayuda summary { cursor: pointer; width: fit-content; }
 .pa-ayuda p { margin: 0.5rem 0 0; max-width: 75ch; }
+
+/* Corregir un costo */
+.co-corregir { display: block; margin: 0.25rem 0 0 auto; padding: 0; border: 0; background: none; color: #93c5fd; font: inherit; font-size: 0.85rem; text-decoration: underline; cursor: pointer; }
+.co-corregir:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
+.sv-tabla .co-duda, .co-reglas .co-duda { color: #fcd34d; }

@@ -68,3 +68,28 @@ test('subir, reemplazar, pedir confirmación si parece otro archivo y proteger e
     assert.equal((await pedir({ cuerpo: { cargos: { impuestos: 3, cupones: 0 } } })).estado, 400);
     assert.equal((await pedir({ sin: true })).estado, 401); assert.equal((await pedir({ uid: 999, cuerpo: { proveedor: 'stock', filas } })).estado, 401);
 });
+
+test('kits de a dos, costos dudosos y correcciones a mano', async () => {
+    const et = (d) => lista('etman', [['K1', 100, 'M', d]], { factores: [1], extra: 1, marcas: [] }), uno = (l, p, c) => C.cruzar([{ ...p, mla: 'MLA1' }], [l], c)[0];
+    const v = (x) => [x.cant, x.costo, x.duda || null];
+    assert.deepEqual(v(uno(et('ESPIRAL - RESORTE'), pub('7-K1', 'Kit Espiral Resorte - Fiat', 400))), [2, 242, null]);
+    assert.deepEqual(v(uno(et('DISCO DE FRENO'), pub('7-K1', 'Disco De Freno Fiat', 400))), [1, 121, 'Parece traer más de una unidad']);
+    assert.equal(uno(et('DISCO DE FRENO'), pub('7-K1', 'Disco De Freno Fiat', 200)).duda, null);
+    assert.equal(uno(et('KIT DE DISTRIBUCION'), pub('7-K1', 'Kit De Distribucion', 900)).duda, null);
+    assert.equal(C.unidadesTitulo('Kits 2 Discos De Freno'), 2);
+    assert.match(uno(lista('stock', [['1', 100, '', '205/50R17 P SPORT']]), pub('1', 'Neumático 215 50 R17 95w', 200)).duda, /205\/50 R17/);
+    assert.equal(uno(lista('stock', [['1', 100, '', '215/50R17 X']]), pub('1', 'Neumático 215/50/17', 200)).duda, null);
+    assert.match(uno(lista('asicha', [['A', 100, '', '2* F-100 DRO']]), pub('A', 'Elástico 3ra Hoja', 200)).duda, /hoja 2/);
+    assert.equal(C.grupoDe(400, { costo: 121, duda: 'x' }, { queda: 90 }), 'dudoso');
+    assert.deepEqual(v(uno(et('BUJIA'), pub('7-K1', 'Bujía', 900), { MLA1: { cant: 4, unidad: null } })), [4, 484, null]);
+    assert.deepEqual(v(uno(et('BUJIA'), pub('ZZ', 'Otra', 900), { MLA1: { cant: 2, unidad: 50.5 } })), [2, 101, null]);
+
+    await baseNueva();
+    await db.q("insert into publicaciones (mla, uid, sku, titulo, precio, stock, estado, actualizada) values ('MLA1', 100, 'NO', 'Algo', 300, 3, 'active', now()), ('MLA2', 100, 'NO', 'Algo', 300, 3, 'active', now())");
+    const ver = async () => { const d = (await pedir()).cuerpo; return d.filas.map(f => f[d.campos.indexOf('costo')]); }, corr = (c) => pedir({ cuerpo: { correccion: c } });
+    assert.equal((await corr({ mla: 'MLA1', cant: 2, unidad: 70 })).estado, 200); assert.equal((await corr({ mla: 'MLA2', cant: 1, unidad: 90 })).estado, 200);
+    assert.deepEqual(await ver(), [140, 90]);
+    assert.equal((await corr({ mla: 'MLA1', borrar: true })).estado, 200); assert.deepEqual(await ver(), [null, 90]);
+    for (const c of [{ mla: 'x', cant: 1 }, { mla: 'MLA1', cant: 0 }, { mla: 'MLA1', cant: 1.5 }, { mla: 'MLA1', cant: 1, unidad: -3 }, { mla: '__proto__', cant: 1 }]) assert.equal((await corr(c)).estado, 400);
+    assert.equal((await pedir({ sin: true, cuerpo: { correccion: { mla: 'MLA1', cant: 1 } } })).estado, 401);
+});

@@ -86,6 +86,42 @@ mostrarSeccion(location.hash.slice(1));
             ['Cambios de precio', d.cambiosPrecio, 'desde ayer']
         ].map(([t, v, s]) => `<div><dt>${esc(t)}</dt><dd>${n(v)}<small>${esc(s)}</small></dd></div>`).join('');
     }
+    // --- Precios raros: los que la persona marcó como correctos no vuelven a aparecer mientras no cambie el precio ---
+    const CLAVE_OK = 'precios_raros_ok';
+    const leerOk = () => { try { return JSON.parse(localStorage.getItem(CLAVE_OK)) || {}; } catch (e) { return {}; } };
+    const plata = (x) => '$ ' + Math.round(x).toLocaleString('es-AR');
+    const estaOk = (p) => leerOk()[p.mla] === p.precio;
+    function motivo(p) {
+        if (p.porque === 'sku') return `El mismo SKU está a ${plata(p.ref)} en otra publicación`;
+        if (p.porque === 'cambio') return `Antes estaba a ${plata(p.ref)}`;
+        if (p.porque === 'nombre') return `Lo habitual en «${p.nombre}» es ${plata(p.ref)}`;
+        return 'Muy por encima del resto de tus publicaciones';
+    }
+    const filaRara = (p) => `<li><div><a href="https://articulo.mercadolibre.com.ar/${esc(p.mla.replace(/^MLA/, 'MLA-'))}" target="_blank" rel="noopener">${esc(p.titulo)}</a><small>${esc(p.sku || 'Sin SKU')} · ${esc(p.mla)}</small></div>
+        <div><b>${plata(p.precio)}</b><small>${esc(motivo(p))}</small></div><button type="button" data-ok="${esc(p.mla)}" aria-label="El precio de ${esc(p.titulo)} está bien">Está bien</button></li>`;
+    function htmlRaros(todos) {
+        const l = todos.filter(p => !estaOk(p)), ocultos = todos.length - l.length;
+        const grupo = (t, x) => x.length ? `<h4>${t} <span>${n(x.length)}</span></h4><ul>${x.map(filaRara).join('')}</ul>` : '';
+        const revisar = l.filter(p => !p.seguro), seguros = l.length - revisar.length;
+        if (!todos.length) return '';
+        return `<div class="ini-raros${seguros ? ' con-alerta' : ''}"><h3>${seguros ? `Revisá ${seguros === 1 ? 'este precio' : `estos ${n(seguros)} precios`}` : 'Precios: sin alertas importantes'}</h3>
+            ${seguros ? '<p>Parecen mal cargados. Corregilos en Mercado Libre; la lista se actualiza cada mañana.</p>' : ''}
+            ${grupo('Muy baratos: podés vender a pérdida', l.filter(p => p.seguro && p.tipo === 'barato'))}${grupo('Muy caros', l.filter(p => p.seguro && p.tipo === 'caro'))}
+            ${revisar.length ? `<details><summary>${n(revisar.length)} más caros que lo habitual, pueden estar bien</summary><ul>${revisar.map(filaRara).join('')}</ul></details>` : ''}
+            ${ocultos ? `<button type="button" class="ini-raros-volver" data-volver>Volver a mostrar ${n(ocultos)} que marcaste como correctos</button>` : ''}</div>`;
+    }
+    function conectarRaros(div, todos) {
+        const pintar = () => { const abierto = !!div.querySelector('details[open]'); div.innerHTML = htmlRaros(todos); const d = div.querySelector('details'); if (d) d.open = abierto; };
+        div.addEventListener('click', (e) => {
+            const b = e.target.closest('button'); if (!b) return;
+            const ok = leerOk();
+            if (b.dataset.ok) { const p = todos.find(x => x.mla === b.dataset.ok); ok[p.mla] = p.precio; } else todos.forEach(p => { delete ok[p.mla]; });
+            try { localStorage.setItem(CLAVE_OK, JSON.stringify(ok)); } catch (err) { return; }
+            pintar();
+        });
+        pintar();
+    }
+
     async function cargar() {
         let r, d;
         try {
@@ -102,8 +138,10 @@ mostrarSeccion(location.hash.slice(1));
         if (!r.ok) { caja.innerHTML = `<div class="ini-aviso">${esc(d.error || 'No se pudo cargar el resumen.')}</div>`; return; }
         caja.innerHTML = d.cuentas.map(c => {
             const [clase, texto] = estadoCorrida(c);
-            return `<div class="ini-cuenta"><div class="ini-cuenta-cab"><h2>${esc(c.nick || 'Cuenta ' + c.uid)}</h2><span class="${clase}">${esc(texto)}</span></div>${c.resumen ? `<dl class="ini-datos">${datos(c.resumen.datos)}</dl>` : ''}</div>`;
+            return `<div class="ini-cuenta"><div class="ini-cuenta-cab"><h2>${esc(c.nick || 'Cuenta ' + c.uid)}</h2><span class="${clase}">${esc(texto)}</span></div>${c.resumen ? `<dl class="ini-datos">${datos(c.resumen.datos)}</dl><div class="ini-raros-lugar"></div>` : ''}</div>`;
         }).join('');
+        const conResumen = d.cuentas.filter(c => c.resumen);
+        caja.querySelectorAll('.ini-raros-lugar').forEach((div, i) => conectarRaros(div, conResumen[i].resumen.datos.preciosRaros || []));
     }
     window.addEventListener('message', (e) => { if (e.origin === location.origin && e.data && e.data.tipo === 'ml-login' && e.data.ok) cargar(); });
     cargar();

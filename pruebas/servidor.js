@@ -10,6 +10,10 @@ const tipos = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
     for (const [uid, nick] of [[100, 'CUENTA PRINCIPAL'], [200, 'CUENTA SECUNDARIA']]) await cuentas.guardar({ user_id: uid, access_token: 'at-' + uid, refresh_token: uid + ':rt0', expires_in: 21600 }, nick);
     for (let i = 1; i <= 300; i++) M.item(i % 4 ? 100 : 200, 'MLA' + i, { price: 100 + i, available_quantity: i % 7, pictures: Array(i % 9).fill(1), title: `Neumático de ejemplo 195/65 R15 91H modelo ${i}`, date_created: new Date(Date.now() - (i * 11 % 900) * 86400000).toISOString(), permalink: null, ...(i % 10 ? {} : { attributes: [{ id: 'SELLER_SKU', value_name: 'SKU-MLA1' }] }), ...(i % 3 ? {} : { promo: 90 }) });
     for (let i = 1; i <= 60; i++) { M.ordenes[100].push(orden(i, 'MLA1', i % 14, 2)); M.visitas['MLA' + i] = i; }
+    for (let i = 401; i <= 412; i++) M.item(100, 'MLA' + i, { title: 'Kit 2 Amortiguadores Monroe ' + i, price: 200000 + i });
+    M.item(100, 'MLA420', { title: 'Kit 2 Amortiguadores Peugeot 206', price: 1698785886 });
+    M.item(100, 'MLA421', { title: 'Kit 2 Amortiguadores Fiat Uno', price: 9000 });
+    M.item(100, 'MLA422', { title: 'Kit 2 Amortiguadores de camión', price: 2900000 });
     await correr();
     await db.q(`update corridas set estado = 'error', detalle = '{"error":"ejemplo de falla"}' where uid = 200`);
     http.createServer(async (req, res) => {

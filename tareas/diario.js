@@ -4,6 +4,7 @@
 const db = require('../api/_lib/db');
 const cuentas = require('../api/_lib/cuentas');
 const ml = require('../api/_lib/ml');
+const { preciosRaros } = require('../api/_lib/precios');
 
 const DIA = 86400000;
 const CFG = {
@@ -173,6 +174,14 @@ async function leerVisitas(pedir, uid) {
     return { pedidas: pend.length, leidas };
 }
 
+// Se compara contra todas las cuentas, pero cada una guarda solo sus avisos
+async function buscarPreciosRaros(uid) {
+    const filas = await db.q(`select mla, uid, sku, titulo, precio::float as precio from publicaciones where estado = 'active'`);
+    const antes = await db.q(`select distinct on (mla) mla, antes::float as antes from cambios
+        where uid = $1 and campo = 'precio' and antes is not null and fecha > now() - interval '20 hours' order by mla, fecha`, [uid]);
+    return preciosRaros(filas, Object.fromEntries(antes.map(a => [a.mla, a.antes]))).filter(r => r.uid === String(uid)).slice(0, 100);
+}
+
 async function armarResumen(uid) {
     const [r] = await db.q(`with p as (
             select *, stock > 0 as con_stock, exists (select 1 from ventas v where v.mla = publicaciones.mla and v.estado <> 'cancelled'
@@ -194,7 +203,7 @@ async function armarResumen(uid) {
             (select coalesce(sum(unidades), 0) from ventas where uid = $1 and estado <> 'cancelled' and fecha > now() - interval '14 days' and fecha <= now() - interval '7 days')::int as "unidades7Previas",
             (select count(*) from cambios where uid = $1 and campo = 'precio' and fecha > now() - interval '20 hours')::int as "cambiosPrecio"`,
     [uid, CFG.diasSinVentas, CFG.pocasFotos]);
-    const datos = { ...r, diasSinVentas: CFG.diasSinVentas, pocasFotosMenosDe: CFG.pocasFotos };
+    const datos = { ...r, diasSinVentas: CFG.diasSinVentas, pocasFotosMenosDe: CFG.pocasFotos, preciosRaros: await buscarPreciosRaros(uid) };
     await db.q(`insert into resumenes (uid, dia, datos) values ($1, (now() at time zone 'America/Argentina/Buenos_Aires')::date, $2::jsonb)
         on conflict (uid, dia) do update set datos = excluded.datos`, [uid, JSON.stringify(datos)]);
     return datos;

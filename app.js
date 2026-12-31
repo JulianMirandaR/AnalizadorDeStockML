@@ -3255,16 +3255,14 @@ btnDownloadRestock.addEventListener('click', () => {
     }
 
     // ---------- armado por SKU ----------
-    function construir() {
-        if (automatico()) {
-            items = deApp.skus.map(s => {
+    const itemsDeApp = () => deApp.skus.map(s => {
                 const cv = costosVenta(s.sku, s.mla, s.desc + ' ' + s.title);
                 if (s.com != null) Object.assign(cv, { com: s.com, comReal: true, comFuente: 'la que cobra Mercado Libre en esta publicación, con sus cuotas' });
                 if (s.envio != null) Object.assign(cv, { envio: s.envio, envioReal: true, envioFuente: 'el que te cobra Mercado Libre por esta publicación' });
                 return { ...cv, ...s, com: cv.com, envio: cv.envio, impuestos: s.com != null ? s.impuestos : 0, cargoFijo: s.fijo, nPubs: s.mlas.length, costoIva: s.costo, costoBase: null };
             });
-            return;
-        }
+    function construir() {
+        if (automatico()) { items = itemsDeApp(); return; }
         const bySku = new Map();
         pubs.forEach(p => {
             if (!bySku.has(p.baseSku)) bySku.set(p.baseSku, []);
@@ -4371,7 +4369,34 @@ btnDownloadRestock.addEventListener('click', () => {
             return true;
         } catch (e) { return false; }
     }
+    // Aviso de Inicio (precios_hoy.js). Siempre es de la cuenta principal, la única con datos automáticos.
+    function avisarPrecios() {
+        const caja = $('ini-precios');
+        if (!deApp || !deApp.competencia) { caja.hidden = true; return; }
+        const vistos = listas.principal || {};
+        pintarPreciosHoy(caja, itemsDeApp().map(it => {
+            const ev = evaluar(it), r = ev.rival, v = vistos[it.sku];
+            return {
+                sku: it.sku, desc: it.desc, mla: it.mla, esKit: it.esKit, stock: it.stock, ventas: it.ventas, precio: it.precio, margen: ev.margen, minimo: ev.piso, neto: 1 - ev.com - ev.imp,
+                // Un competidor cargado a mano hace más de una semana no alcanza para avisar
+                rival: r && (r.deMl || (diasDesde(r.fecha) ?? 99) <= DIAS_MANUAL) ? { precio: r.precio, vendidas: r.vendidas || 0, gana: !!r.gana, manual: !r.deMl } : null,
+                comparados: ev.comps.filter(c => c.precio > 0 && !c.viejo).length, hasta: ev.podriaSubir || null,
+                bajarA: ev.estado === 'bajar' ? ev.objetivo : null, quedaria: ev.margenObjetivo, ganaCatalogo: !!(it.ganaCatalogo && it.ganaCatalogo.gana),
+                visto: !!v && v.precio === Math.round(it.precio)   // si el precio cambió, vuelve a avisar
+            };
+        }), fmtFechaHora(deApp.competencia));
+    }
+    $('ini-precios').addEventListener('click', (e) => {
+        const b = e.target.closest('button[data-sku]');
+        if (!b) return;
+        if (cuenta !== 'principal') setCuenta('principal');
+        inBuscar.value = b.dataset.sku; selVista.value = 'todos';
+        if (items.length) render();
+        irASeccion('competencia');
+        resultsPanel.scrollIntoView();
+    });
     function mostrar() {
+        avisarPrecios();
         pintarCuenta();
         if (automatico() || (pubs && costos)) {
             construir();
@@ -4385,7 +4410,9 @@ btnDownloadRestock.addEventListener('click', () => {
     // Al volver a entrar a la sección se leen de nuevo, por si cambió un costo o corrió la revisión
     let leidoApp = 0;
     document.addEventListener('seccion', async () => {
-        if (!$('tab-competencia').classList.contains('active') || Date.now() - leidoApp < 60000 || !leidoApp) return;
+        const enInicio = $('tab-inicio').classList.contains('active');
+        if (enInicio && leidoApp) avisarPrecios();   // por si se marcó alguna como lista
+        if (!(enInicio || $('tab-competencia').classList.contains('active')) || Date.now() - leidoApp < 60000 || !leidoApp) return;
         leidoApp = Date.now();
         if (await cargarApp()) mostrar();
     });

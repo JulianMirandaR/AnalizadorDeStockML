@@ -1,0 +1,15 @@
+{
+  "name": "analizador-stock-ml",
+  "private": true,
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "diario": "node tareas/diario.js",
+    "probar": "node --test pruebas/"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.0.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.0"
+  }
+}

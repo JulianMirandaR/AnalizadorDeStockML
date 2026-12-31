@@ -1,6 +1,8 @@
 // Vuelta del login de Mercado Libre: canjea el código por los tokens, los guarda en la cookie
 // y avisa a la página que abrió la ventana emergente.
 const ml = require('../_lib/ml');
+const db = require('../_lib/db');
+const cuentas = require('../_lib/cuentas');
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -30,7 +32,15 @@ module.exports = async (req, res) => {
     try {
         const t = await ml.pedirToken({ grant_type: 'authorization_code', code, redirect_uri: ml.redirectUri(req) });
         const yo = await ml.mlGet('/users/me', t.access_token);
-        ml.guardarSesion(req, res, ml.sesionDeToken(t, { nick: yo.ok && yo.data ? yo.data.nickname : '' }));
+        const nick = yo.ok && yo.data ? yo.data.nickname : '';
+        if (db.activa()) {
+            if (!cuentas.permitida(t.user_id)) return pagina(res, false, `La cuenta ${nick} (ID ${t.user_id}) no está habilitada. Agregá ese ID a ML_CUENTAS en Vercel y volvé a conectar.`);
+            await cuentas.guardar(t, nick);
+            // Si ya había otra cuenta abierta en este navegador, se suma sin reemplazarla.
+            if (!ml.sesionFirmada(req)) ml.guardarSesionFirmada(req, res, t.user_id);
+            return pagina(res, true);
+        }
+        ml.guardarSesion(req, res, ml.sesionDeToken(t, { nick }));
         return pagina(res, true);
     } catch (e) {
         return pagina(res, false, 'No se pudo completar el login: ' + e.message);

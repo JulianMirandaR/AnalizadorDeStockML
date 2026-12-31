@@ -28,14 +28,85 @@ let finalResults = [];
 const tabBtns = document.querySelectorAll('.tab-btn');
 const tabContents = document.querySelectorAll('.tab-content');
 
-tabBtns.forEach(btn => {
-    btn.addEventListener('click', () => {
-        tabBtns.forEach(b => b.classList.remove('active'));
-        tabContents.forEach(c => c.classList.remove('active'));
-        btn.classList.add('active');
-        document.getElementById(`tab-${btn.dataset.tab}`).classList.add('active');
-    });
-});
+function abrirMenu(abierto) {
+    document.body.classList.toggle('nav-abierto', abierto);
+    document.getElementById('nav-abrir').setAttribute('aria-expanded', String(abierto));
+}
+
+// La sección abierta queda en la dirección (#precios): se conserva al recargar y se puede guardar en favoritos.
+function mostrarSeccion(tab) {
+    const btn = [...tabBtns].find(b => b.dataset.tab === tab) || tabBtns[0];
+    tabBtns.forEach(b => { b.classList.toggle('active', b === btn); b.removeAttribute('aria-current'); });
+    btn.setAttribute('aria-current', 'page');
+    tabContents.forEach(c => c.classList.toggle('active', c.id === `tab-${btn.dataset.tab}`));
+    document.getElementById('nav-titulo').textContent = btn.textContent.trim();
+    abrirMenu(false);
+    window.scrollTo(0, 0);
+}
+
+const irASeccion = (tab) => {
+    if (location.hash.slice(1) === tab) mostrarSeccion(tab);
+    else location.hash = tab;
+};
+tabBtns.forEach(btn => btn.addEventListener('click', () => irASeccion(btn.dataset.tab)));
+document.querySelectorAll('[data-ir]').forEach(el => el.addEventListener('click', () => irASeccion(el.dataset.ir)));
+window.addEventListener('hashchange', () => mostrarSeccion(location.hash.slice(1)));
+document.getElementById('nav-abrir').addEventListener('click', () => abrirMenu(true));
+document.getElementById('nav-fondo').addEventListener('click', () => abrirMenu(false));
+document.addEventListener('keydown', e => { if (e.key === 'Escape') abrirMenu(false); });
+mostrarSeccion(location.hash.slice(1));
+
+// --- INICIO: resultado de la actualización diaria ---
+(function () {
+    const caja = document.getElementById('ini-estado');
+    const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const n = (x) => Number(x || 0).toLocaleString('es-AR');
+    const cuando = (f) => new Date(f).toLocaleString('es-AR', { weekday: 'long', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+    function estadoCorrida(c) {
+        const r = c.corrida;
+        if (!c.conectada) return ['mal', 'Cuenta sin conectar'];
+        if (!r) return ['', 'Todavía no se hizo la primera actualización'];
+        if (r.estado === 'en_curso') return ['', 'Actualizando ahora…'];
+        if (r.estado === 'error') return ['mal', `La actualización del ${cuando(r.inicio)} falló: ${(r.detalle && r.detalle.error) || 'sin detalle'}`];
+        if (Date.now() - new Date(r.fin).getTime() > 36 * 3600000) return ['mal', `Sin actualizar desde el ${cuando(r.fin)}`];
+        const avisos = ((r.detalle && r.detalle.avisos) || []).join('; ');
+        return r.estado === 'parcial' ? ['regular', `Actualizada en parte el ${cuando(r.fin)}${avisos ? ': ' + avisos : ''}`] : ['', `Actualizada el ${cuando(r.fin)}`];
+    }
+    function datos(d) {
+        const pend = d.sinVentasVisitasPendientes ? `, ${n(d.sinVentasVisitasPendientes)} por medir` : '';
+        return [
+            ['Unidades vendidas en 7 días', d.unidades7, `${n(d.unidades7Previas)} en los 7 anteriores`],
+            ['Publicaciones activas', d.activas, `${n(d.sinStock)} sin stock`],
+            [`Sin ventas en ${d.diasSinVentas} días`, d.sinVentas, `${n(d.sinVentasConVisitas)} con visitas, ${n(d.sinVentasSinVisitas)} sin visitas${pend}`],
+            ['Sin promoción', d.sinPromocion, 'con stock'],
+            ['Productos sin cuotas', d.skusSinCuotas, 'SKU con stock'],
+            [`Menos de ${d.pocasFotosMenosDe} fotos`, d.pocasFotos, 'publicaciones'],
+            ['Cambios de precio', d.cambiosPrecio, 'desde ayer']
+        ].map(([t, v, s]) => `<div><dt>${esc(t)}</dt><dd>${n(v)}<small>${esc(s)}</small></dd></div>`).join('');
+    }
+    async function cargar() {
+        let r, d;
+        try {
+            r = await fetch('/api/ml/resumen', { credentials: 'same-origin', cache: 'no-store' });
+            d = await r.json();
+        } catch (e) { return; } // sin servidor (página abierta en local): no se muestra nada
+        if (!d.activa) return;
+        caja.hidden = false;
+        if (r.status === 401) {
+            caja.innerHTML = '<div class="ini-aviso"><span>Conectá Mercado Libre para ver el resumen de cada mañana.</span><button type="button">Conectar Mercado Libre</button></div>';
+            caja.querySelector('button').addEventListener('click', () => { if (!window.open('/api/ml/login', 'ml-login', 'width=620,height=760')) location.href = '/api/ml/login'; });
+            return;
+        }
+        if (!r.ok) { caja.innerHTML = `<div class="ini-aviso">${esc(d.error || 'No se pudo cargar el resumen.')}</div>`; return; }
+        caja.innerHTML = d.cuentas.map(c => {
+            const [clase, texto] = estadoCorrida(c);
+            return `<div class="ini-cuenta"><div class="ini-cuenta-cab"><h2>${esc(c.nick || 'Cuenta ' + c.uid)}</h2><span class="${clase}">${esc(texto)}</span></div>${c.resumen ? `<dl class="ini-datos">${datos(c.resumen.datos)}</dl>` : ''}</div>`;
+        }).join('');
+    }
+    window.addEventListener('message', (e) => { if (e.origin === location.origin && e.data && e.data.tipo === 'ml-login' && e.data.ok) cargar(); });
+    cargar();
+})();
 
 // --- COPIAR SKU AL PORTAPAPELES ---
 // Copia el SKU y muestra un check breve en el botón como confirmación.

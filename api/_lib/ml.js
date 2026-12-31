@@ -1,7 +1,10 @@
 // Helpers compartidos para hablar con la API de Mercado Libre desde las funciones de Vercel.
-// La sesión (tokens de ML) se guarda en una cookie httpOnly del navegador del usuario:
-// no hay base de datos y el token nunca queda expuesto al JavaScript de la página.
+// Sin base de datos, la sesión (tokens de ML) se guarda en una cookie httpOnly del navegador.
+// Con base de datos (ver db.js), los tokens viven cifrados en la base y la cookie solo dice, firmada,
+// qué cuenta inició sesión. En los dos casos el token nunca queda expuesto al JavaScript de la página.
 const crypto = require('crypto');
+const db = require('./db');
+const cuentas = require('./cuentas');
 
 const API = 'https://api.mercadolibre.com';
 const AUTH_URL = 'https://auth.mercadolibre.com.ar/authorization';
@@ -45,6 +48,14 @@ function leerSesion(req) {
 function guardarSesion(req, res, s) {
     agregarCookie(res, cookie(req, COOKIE, Buffer.from(JSON.stringify(s)).toString('base64url'), MAX_AGE));
 }
+// Con base de datos: qué cuenta (permitida) inició sesión en este navegador
+function sesionFirmada(req) {
+    const s = db.verificar(leerCookies(req)[COOKIE]);
+    return s && cuentas.permitida(s.uid) ? s : null;
+}
+function guardarSesionFirmada(req, res, uid) {
+    agregarCookie(res, cookie(req, COOKIE, db.firmar({ uid, hasta: Date.now() + MAX_AGE * 1000 }), MAX_AGE));
+}
 function borrarSesion(req, res) {
     agregarCookie(res, cookie(req, COOKIE, '', 0));
 }
@@ -70,6 +81,14 @@ const sesionDeToken = (t, extra) => ({
 
 // Devuelve una sesión con access token vigente (lo renueva si venció) o null si no hay login.
 async function sesionValida(req, res) {
+    if (db.activa()) {
+        const quien = sesionFirmada(req);
+        if (!quien) return null;
+        try { return await cuentas.sesionDe(quien.uid, pedirToken); } catch (e) {
+            console.warn('No se pudo renovar el token de ML:', e.status || '', e.message);
+            return null;
+        }
+    }
     const s = leerSesion(req);
     if (!s || !s.rt) return null;
     if (s.at && s.exp > Date.now() + 120000) return s;
@@ -130,5 +149,5 @@ const nuevoState = () => crypto.randomBytes(16).toString('hex');
 
 module.exports = {
     API, AUTH_URL, COOKIE, STATE_COOKIE, CLIENT_ID, configurado, redirectUri, leerCookies, cookie, agregarCookie,
-    leerSesion, guardarSesion, borrarSesion, pedirToken, sesionDeToken, sesionValida, mlGet, mapLimit, itemsUnoAUno, json, nuevoState
+    leerSesion, guardarSesion, borrarSesion, sesionFirmada, guardarSesionFirmada, pedirToken, sesionDeToken, sesionValida, mlGet, mapLimit, itemsUnoAUno, json, nuevoState
 };

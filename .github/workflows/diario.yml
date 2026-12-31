@@ -1,0 +1,32 @@
+name: Actualización diaria
+# GitHub usa hora UTC (Argentina = UTC-3). El segundo horario cubre atrasos o fallas del primero;
+# si la actualización del día ya salió bien, termina enseguida.
+on:
+  schedule:
+    - cron: '17 9 * * *'   # 6:17 en Argentina
+    - cron: '23 10 * * *'  # 7:23 en Argentina
+  workflow_dispatch:
+    inputs:
+      forzar:
+        description: Actualizar aunque hoy ya se haya hecho
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: diario
+jobs:
+  actualizar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --omit=dev
+      - run: node tareas/diario.js ${{ inputs.forzar && '--forzar' || '' }}
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          CLAVE_APP: ${{ secrets.CLAVE_APP }}
+          PAGINA: https://analizador-stock-ml.vercel.app

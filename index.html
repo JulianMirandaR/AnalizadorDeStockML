@@ -41,33 +41,114 @@
         <div class="blob blob-2"></div>
     </div>
 
-    <nav class="tabs">
-        <div class="tabs-inner">
-            <button class="tab-btn active" data-tab="nuevos">
-                <i class="fa-solid fa-clipboard-check"></i>
-                <span>Auditoría Stock</span>
+    <!-- Barra superior: solo en pantallas chicas, abre el menú lateral -->
+    <div class="nav-movil">
+        <button type="button" id="nav-abrir" aria-label="Abrir menú" aria-controls="nav-lateral" aria-expanded="false"><i class="fa-solid fa-bars"></i></button>
+        <strong id="nav-titulo">Inicio</strong>
+    </div>
+    <div class="nav-fondo" id="nav-fondo"></div>
+
+    <nav class="nav-lateral" id="nav-lateral" aria-label="Secciones">
+        <div class="nav-marca">
+            <span class="nav-logo"><i class="fa-solid fa-chart-line"></i></span>
+            <span>Neumáticos Nuevos<small>Gestión Mercado Libre</small></span>
+        </div>
+            <button type="button" class="tab-btn active" data-tab="inicio" aria-current="page">
+                <i class="fa-solid fa-house"></i><span>Inicio</span>
             </button>
-            <button class="tab-btn" data-tab="competencia">
-                <i class="fa-solid fa-scale-balanced"></i>
-                <span>Competencia ML</span>
+        <div class="nav-grupo">
+            <h2>Mercado Libre</h2>
+            <button type="button" class="tab-btn" data-tab="competencia">
+                <i class="fa-solid fa-scale-balanced"></i><span>Competencia ML</span>
             </button>
-            <button class="tab-btn" data-tab="restock-full">
-                <i class="fa-solid fa-truck-fast"></i>
-                <span>Envíos a Full</span>
+            <button type="button" class="tab-btn" data-tab="precios">
+                <i class="fa-solid fa-tags"></i><span>Precios ML</span>
             </button>
-            <button class="tab-btn" data-tab="precios">
-                <i class="fa-solid fa-tags"></i>
-                <span>Precios ML</span>
+            <div class="nav-pronto"><i class="fa-solid fa-coins"></i><span>Costos</span><small>Pronto</small></div>
+            <div class="nav-pronto"><i class="fa-solid fa-bullhorn"></i><span>Product Ads</span><small>Pronto</small></div>
+            <div class="nav-pronto"><i class="fa-solid fa-star-half-stroke"></i><span>Calidad</span><small>Pronto</small></div>
+            <div class="nav-pronto"><i class="fa-solid fa-box-archive"></i><span>Sin ventas</span><small>Pronto</small></div>
+        </div>
+        <div class="nav-grupo">
+            <h2>Stock y compras</h2>
+            <button type="button" class="tab-btn" data-tab="nuevos">
+                <i class="fa-solid fa-clipboard-check"></i><span>Auditoría Stock</span>
             </button>
-            <button class="tab-btn" data-tab="pedidos">
-                <i class="fa-solid fa-cart-shopping"></i>
-                <span>Pedidos</span>
+            <button type="button" class="tab-btn" data-tab="restock-full">
+                <i class="fa-solid fa-truck-fast"></i><span>Envíos a Full</span>
+            </button>
+            <button type="button" class="tab-btn" data-tab="pedidos">
+                <i class="fa-solid fa-cart-shopping"></i><span>Pedidos</span>
             </button>
         </div>
     </nav>
 
     <main class="dashboard">
-        <div id="tab-nuevos" class="tab-content active">
+        <div id="tab-inicio" class="tab-content active">
+            <header class="ini-cabecera">
+                <h1>Inicio</h1>
+                <p>Elegí qué querés revisar.</p>
+            </header>
+            <section id="ini-estado" class="ini-estado" aria-live="polite" hidden></section>
+            <section>
+                <h2 class="ini-titulo">Mercado Libre</h2>
+                <div class="ini-grilla">
+                    <button type="button" class="ini-card" data-ir="competencia">
+                        <i class="fa-solid fa-scale-balanced"></i>
+                        <span><strong>Competencia ML</strong><em>Dónde podemos bajar el precio sin perder margen.</em></span>
+                        <i class="fa-solid fa-arrow-right ini-flecha"></i>
+                    </button>
+                    <button type="button" class="ini-card" data-ir="precios">
+                        <i class="fa-solid fa-tags"></i>
+                        <span><strong>Precios ML</strong><em>Análisis de precios de las publicaciones.</em></span>
+                        <i class="fa-solid fa-arrow-right ini-flecha"></i>
+                    </button>
+                </div>
+            </section>
+            <section>
+                <h2 class="ini-titulo">Stock y compras</h2>
+                <div class="ini-grilla">
+                    <button type="button" class="ini-card" data-ir="nuevos">
+                        <i class="fa-solid fa-clipboard-check"></i>
+                        <span><strong>Auditoría Stock</strong><em>Diferencias entre el sistema y Mercado Libre.</em></span>
+                        <i class="fa-solid fa-arrow-right ini-flecha"></i>
+                    </button>
+                    <button type="button" class="ini-card" data-ir="restock-full">
+                        <i class="fa-solid fa-truck-fast"></i>
+                        <span><strong>Envíos a Full</strong><em>Qué conviene mandar al depósito de Full.</em></span>
+                        <i class="fa-solid fa-arrow-right ini-flecha"></i>
+                    </button>
+                    <button type="button" class="ini-card" data-ir="pedidos">
+                        <i class="fa-solid fa-cart-shopping"></i>
+                        <span><strong>Pedidos</strong><em>Armado de pedidos a proveedores.</em></span>
+                        <i class="fa-solid fa-arrow-right ini-flecha"></i>
+                    </button>
+                </div>
+            </section>
+            <section>
+                <h2 class="ini-titulo">Próximamente</h2>
+                <div class="ini-grilla">
+                    <div class="ini-card ini-pronto">
+                        <i class="fa-solid fa-coins"></i>
+                        <span><strong>Costos</strong><em>Una sola lista con los costos de todos los proveedores.</em></span>
+                    </div>
+                    <div class="ini-card ini-pronto">
+                        <i class="fa-solid fa-bullhorn"></i>
+                        <span><strong>Product Ads</strong><em>Qué sacar, mover o agregar en las campañas.</em></span>
+                    </div>
+                    <div class="ini-card ini-pronto">
+                        <i class="fa-solid fa-star-half-stroke"></i>
+                        <span><strong>Calidad</strong><em>Publicaciones sin promociones, cuotas o imágenes.</em></span>
+                    </div>
+                    <div class="ini-card ini-pronto">
+                        <i class="fa-solid fa-box-archive"></i>
+                        <span><strong>Sin ventas</strong><em>Publicaciones que no se están vendiendo.</em></span>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <div id="tab-nuevos" class="tab-content">
             <header class="header">
                 <div class="brand">
                     <i class="fa-solid fa-clipboard-check"></i>
@@ -81,7 +162,7 @@
                     <h2><i class="fa-solid fa-cloud-arrow-down"></i> ¿Cómo descargar el archivo de Mercado Libre?</h2>
                     <ul class="steps-list">
                         <li><span class="step-num">1</span> Ve a <strong>Condiciones Generales</strong> y selecciona <strong>Descarga la planilla de excel</strong>.</li>
-                        <li><span class="step-num">2</span> Elige <strong>solo</strong>: <ul><li><i class="fa-solid fa-check"></i> SKU<i class="fa-solid fa-check"></i> Stock en tu deposito</li></ul></li>
+                        <li><span class="step-num">2</span> Elige <strong>solo</strong>: <ul><li><i class="fa-solid fa-check"></i> SKU</li><li><i class="fa-solid fa-check"></i> Stock en tu depósito</li></ul></li>
                         <li><span class="step-num">3</span> Categoría: <strong>Cubiertas para automotores</strong>.</li>
                         <li><span class="step-num">4</span> Estado: <strong>Activas</strong>.</li>
                         <li><span class="step-num">5</span> ¡Sube el archivo de ML y el archivo consolidado de Stock Total!</li>

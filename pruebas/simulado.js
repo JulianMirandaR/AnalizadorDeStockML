@@ -1,0 +1,77 @@
+// Mercado Libre simulado + base en memoria, para probar sin tocar cuentas reales.
+const { PGlite } = require('@electric-sql/pglite');
+const db = require('../api/_lib/db');
+
+process.env.DATABASE_URL = 'prueba';
+process.env.CLAVE_APP = 'clave-de-prueba-clave-de-prueba-1234';
+process.env.ML_CLIENT_ID = 'id'; process.env.ML_CLIENT_SECRET = 'secreto';
+process.env.ML_CUENTAS = '100,200';
+
+async function baseNueva() {
+    const pg = new PGlite();
+    db.usarConexion(async (t, v) => (await pg.query(t, v)).rows);
+    await db.asegurarEsquema();
+    return pg;
+}
+const haceDias = (n) => new Date(Date.now() - n * 86400000).toISOString();
+
+function mlSimulado() {
+    const M = { rt: { 100: 'rt0', 200: 'rt0' }, renovaciones: 0, pedidos: [], fallas: {}, items: {}, ordenes: { 100: [], 200: [] }, visitas: {} };
+    const resp = (status, data) => ({ ok: status < 400, status, json: async () => data });
+    M.item = (uid, id, extra = {}) => {
+        M.items[id] = { uid, id, title: 'Cubierta ' + id, price: 100, available_quantity: 5, status: 'active', listing_type_id: 'gold_special',
+            pictures: [1, 2, 3, 4, 5], health: 0.9, tags: [], date_created: haceDias(400), permalink: 'https://x/' + id,
+            attributes: [{ id: 'SELLER_SKU', value_name: 'SKU-' + id }], ...extra };
+    };
+    global.fetch = async (url, op = {}) => {
+        const u = new URL(url), p = u.pathname, q = u.searchParams;
+        if (u.host === 'pagina.test') {
+            const r = await llamar(require('../api/ml/renovar'), { url: p, method: op.method, authorization: op.headers.Authorization });
+            M.pagina = (M.pagina || []).concat(r);
+            return resp(r.estado, JSON.parse(r.cuerpo));
+        }
+        if (p === '/oauth/token') {
+            const b = new URLSearchParams(op.body);
+            await new Promise(r => setTimeout(r, 30));
+            if (b.get('grant_type') === 'authorization_code') {
+                const uid = Number(b.get('code'));
+                M.rt[uid] = 'rt-login';
+                return resp(200, { access_token: 'at-' + uid, refresh_token: `${uid}:rt-login`, user_id: uid, expires_in: 21600 });
+            }
+            const [uid, rt] = b.get('refresh_token').split(':');
+            if (M.rt[uid] !== rt) return resp(400, { message: 'invalid_grant' }); // de un solo uso
+            M.rt[uid] = 'rt' + (++M.renovaciones);
+            return resp(200, { access_token: 'at-' + uid, refresh_token: `${uid}:${M.rt[uid]}`, user_id: Number(uid), expires_in: 21600 });
+        }
+        if (op.method && op.method !== 'GET') throw new Error('ESCRITURA A ML: ' + p);
+        M.pedidos.push(p);
+        const uid = Number(String(op.headers.Authorization).split('at-')[1]);
+        for (const k of Object.keys(M.fallas)) if (p.includes(k) && M.fallas[k].veces-- > 0) return resp(M.fallas[k].estado, {});
+        let m;
+        if (p === '/users/me') return resp(200, { id: uid, nickname: 'CUENTA' + uid });
+        if (p.endsWith('/items/search')) {
+            const ids = Object.values(M.items).filter(i => i.uid === uid && i.status === 'active').map(i => i.id);
+            const desde = Number(q.get('scroll_id') || 0);
+            return resp(200, { results: ids.slice(desde, desde + 100), scroll_id: String(desde + 100) });
+        }
+        if ((m = p.match(/^\/items\/(\w+)\/sale_price$/))) { const i = M.items[m[1]]; return resp(200, i.promo ? { amount: i.promo, regular_amount: i.price } : { amount: i.price, regular_amount: null }); }
+        if ((m = p.match(/^\/items\/(\w+)\/visits\/time_window$/))) return m[1] in M.visitas ? resp(200, { total_visits: M.visitas[m[1]] }) : resp(200, { total_visits: 0 });
+        if ((m = p.match(/^\/items\/(\w+)$/))) return M.items[m[1]] ? resp(200, M.items[m[1]]) : resp(404, {});
+        if (p === '/orders/search') {
+            const a = new Date(q.get('order.date_created.from')), b = new Date(q.get('order.date_created.to')), o = Number(q.get('offset'));
+            const l = M.ordenes[uid].filter(x => new Date(x.date_created) >= a && new Date(x.date_created) <= b);
+            return resp(200, { results: l.slice(o, o + 50), paging: { total: l.length } });
+        }
+        return resp(404, {});
+    };
+    return M;
+}
+const orden = (id, mla, dias, unidades = 1, status = 'paid') => ({ id, date_created: haceDias(dias), status, buyer: { nickname: 'NO-GUARDAR' },
+    order_items: [{ item: { id: mla, seller_sku: 'SKU-' + mla }, quantity: unidades, unit_price: 100, sale_fee: 13 }] });
+// Petición y respuesta como las de Vercel
+async function llamar(fn, { url = '/', cookie = '', method = 'GET', authorization } = {}) {
+    const h = {}, res = { statusCode: 200, setHeader: (k, v) => { h[k] = v; }, getHeader: (k) => h[k], end: (b) => { res.cuerpo = b; } };
+    await fn({ url, method, headers: { cookie, authorization, host: 'app.test', 'x-forwarded-proto': 'https' } }, res);
+    return { estado: res.statusCode, cuerpo: res.cuerpo, cookies: [].concat(h['Set-Cookie'] || []) };
+}
+module.exports = { baseNueva, mlSimulado, orden, haceDias, llamar };

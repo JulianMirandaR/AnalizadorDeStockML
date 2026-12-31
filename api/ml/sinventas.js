@@ -2,7 +2,7 @@
 const ml = require('../_lib/ml');
 const db = require('../_lib/db');
 const cuentas = require('../_lib/cuentas');
-const { listar, REGLAS } = require('../_lib/sinventas');
+const { listar, compactar, REGLAS } = require('../_lib/sinventas');
 
 module.exports = async (req, res) => {
     if (!db.activa()) return ml.json(res, 200, { activa: false });
@@ -13,7 +13,7 @@ module.exports = async (req, res) => {
     try {
         await db.asegurarEsquema();
         const lista = await db.q('select uid::text as uid, nick from ml_cuentas order by conectada');
-        return ml.json(res, 200, { activa: true, cuenta: uid, cuentas: lista.filter(c => cuentas.permitida(c.uid)), reglas: REGLAS, filas: await listar(uid) });
+        return ml.json(res, 200, { activa: true, cuenta: uid, cuentas: lista.filter(c => cuentas.permitida(c.uid)), reglas: REGLAS, ...compactar(await listar(uid)) });
     } catch (e) {
         console.error('sinventas:', e.message);
         return ml.json(res, 500, { error: 'No se pudo leer la base de datos.' });

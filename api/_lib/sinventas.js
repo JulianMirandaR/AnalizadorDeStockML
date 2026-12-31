@@ -21,7 +21,7 @@ async function listar(uid) {
             from ventas where estado <> 'cancelled' group by mla),
         por_sku as (select p.sku, sum(v.u)::int as u from vend v join publicaciones p on p.mla = v.mla where p.sku is not null and v.u > 0 group by p.sku)
         select p.mla, p.sku, p.titulo, p.precio::float as precio, p.stock, p.fotos, p.visitas30 as visitas, p.catalogo is not null as catalogo,
-            coalesce(p.precio_lista > p.precio, false) as promo, p.link,
+            coalesce(p.precio_lista > p.precio, false) as promo,
             floor(extract(epoch from now() - p.creada) / 86400)::int as edad,
             floor(extract(epoch from now() - v.ultima) / 86400)::int as "ultimaVenta", s.u as "otraVende"
         from publicaciones p left join vend v on v.mla = p.mla left join por_sku s on s.sku = p.sku
@@ -30,4 +30,13 @@ async function listar(uid) {
     return filas.map(p => ({ ...p, ...analizar(p) }));
 }
 
-module.exports = { listar, analizar, REGLAS };
+// Vercel no deja responder más de 4,5 MB: cada publicación viaja como una lista de valores y los textos
+// repetidos (recomendaciones) van una sola vez. La página lo rearma en sinventas.js.
+const CAMPOS = ['mla', 'sku', 'titulo', 'precio', 'stock', 'fotos', 'visitas', 'promo', 'edad', 'ultimaVenta', 'grupo', 'hacer'];
+function compactar(filas) {
+    const textos = [], pos = new Map();
+    const indice = (t) => { if (!pos.has(t)) pos.set(t, textos.push(t) - 1); return pos.get(t); };
+    return { campos: CAMPOS, filas: filas.map(f => CAMPOS.map(c => c === 'hacer' ? f.hacer.map(indice) : f[c])), textos };
+}
+
+module.exports = { listar, analizar, compactar, REGLAS };

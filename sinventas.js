@@ -31,7 +31,7 @@
         const o = $('sv-orden').value, por = { valor: f => (f.precio || 0) * f.stock, visitas: f => f.visitas == null ? -1 : f.visitas, edad: f => f.edad || 0, stock: f => f.stock }[o];
         return [...l].sort((a, b) => por(b) - por(a));
     }
-    const link = (f) => /^https:\/\/[\w.-]+\.mercadolibre\.com/.test(f.link || '') ? f.link : `https://articulo.mercadolibre.com.ar/${f.mla.replace(/^MLA/, 'MLA-')}`;
+    const link = (f) => `https://articulo.mercadolibre.com.ar/${f.mla.replace(/^MLA/, 'MLA-')}`;
 
     function pintar() {
         const base = filtradas(true), cuenta = {};
@@ -66,7 +66,8 @@
         if (r.status === 401) { cargada = false; return avisar('Conectá Mercado Libre para ver las publicaciones sin ventas.', true); }
         if (!r.ok) { cargada = false; return avisar(d.error || 'No se pudo cargar la lista.'); }
         if (!d.activa) return avisar('La actualización diaria todavía no está activada.');
-        filas = d.filas; reglas = d.reglas; GRUPOS = armarGrupos(reglas); grupo = ''; visibles = POR_PAGINA;
+        filas = d.filas.map(v => { const f = Object.fromEntries(d.campos.map((c, i) => [c, v[i]])); f.hacer = f.hacer.map(i => d.textos[i]); return f; });
+        reglas = d.reglas; GRUPOS = armarGrupos(reglas); grupo = ''; visibles = POR_PAGINA;
         $('sv-cuenta').innerHTML = d.cuentas.map(c => `<option value="${esc(c.uid)}"${c.uid === d.cuenta ? ' selected' : ''}>${esc(c.nick || c.uid)}</option>`).join('');
         $('sv-cuenta-campo').hidden = d.cuentas.length < 2;
         $('sv-aviso').hidden = true; $('sv-contenido').hidden = false;

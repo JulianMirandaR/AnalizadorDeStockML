@@ -216,4 +216,4 @@ async function listar(uid) {
     };
 }
 
-module.exports = { PROVEEDORES, CARGOS, ganancia, guardarCorreccion, guardarCargos, preparar, costoDe, unidadesTitulo, partirSku, cruzar, grupoDe, guardarLista, guardarReglas, listar };
+module.exports = { PROVEEDORES, CARGOS, ganancia, guardarCorreccion, guardarCargos, preparar, costoDe, unidadesTitulo, medida, partirSku, cruzar, grupoDe, guardarLista, guardarReglas, listar };

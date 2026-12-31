@@ -168,7 +168,7 @@
                         <p><b>Acepta gastar</b> es el ACOS objetivo de la campaña: de cada $ 100 vendidos, cuánto puede irse en publicidad. <b>Gasta</b> es lo que se fue de verdad.</p>
                         <p><b>Te queda</b> es la ganancia de cada venta antes de la publicidad, con los costos y cargos de la pantalla Costos. Si es menor que lo que gasta, el anuncio pierde plata.</p>
                         <p><b>Resultado</b> es esa ganancia menos lo gastado. Usa los costos y precios de hoy y solo cuenta publicaciones activas con costo cargado. Mercado Libre también suma ventas de otros productos después del clic; se toman con el mismo margen. Si un anuncio cambió de campaña en estos días, todo su gasto figura en la campaña actual.</p>
-                        <p><b>Otros desde</b> es el precio más bajo de otros vendedores guardado en Competencia ML en este navegador, en los últimos 15 días. Conviene subir cuando al menos la mitad vende al precio sugerido o más caro. No se sabe si esos precios incluyen cuotas: miralos antes de cambiar el tuyo.</p>
+                        <p><b>Otros desde</b> es el precio más bajo que cobran otros por la misma cubierta, leído esta mañana en Mercado Libre (si no hay, se usa lo que cargaste a mano en Competencia ML en los últimos 15 días). Conviene subir cuando al menos la mitad vende al precio sugerido o más caro. No se sabe si esos precios incluyen cuotas: miralos antes de cambiar el tuyo.</p>
                         <p>Sacar un anuncio no baja la publicación: sigue a la venta sin publicidad.</p>
                     </details>
                 </section>
@@ -542,7 +542,12 @@
             <section class="instructions-section">
                 <div class="instructions-card">
                     <h2><i class="fa-solid fa-circle-info"></i> ¿Cómo funciona?</h2>
-                    <ul class="steps-list">
+                    <ul class="steps-list" id="comp-pasos-auto" hidden>
+                        <li><span class="step-num">1</span> Todas las mañanas se leen solos <strong>tus precios, tus costos y los de la competencia</strong>. No hay que subir nada.</li>
+                        <li><span class="step-num">2</span> Mercado Libre muestra el precio de publicaciones de la misma cubierta y de quien gana el catálogo, <strong>sin decir quién vende</strong>. Si querés seguir a alguien en particular, cargalo con <strong>+ Competidor</strong>.</li>
+                        <li><span class="step-num">3</span> La sugerencia nunca baja del <strong>mínimo</strong>: el precio con el que cubrís costo, comisión, impuestos y envío. Los precios los cambiás vos en Mercado Libre.</li>
+                    </ul>
+                    <ul class="steps-list" id="comp-pasos">
                         <li><span class="step-num">1</span> Subí el <strong>Excel de Publicaciones de ML</strong> (el de Modificar publicaciones, con columnas Precio y Precio en promoción). Por cada SKU se toma la publicación <strong>más barata</strong> (si tiene promo, el precio promo).</li>
                         <li><span class="step-num">2</span> Subí el <strong>Stock del Sistema</strong> (stock_todo) para tener el <strong>costo</strong> de cada SKU.</li>
                         <li><span class="step-num">3</span> En cada fila, cargá los <strong>links o MLA de los competidores</strong> con su precio. Quedan guardados en este navegador (podés exportarlos e importarlos en Excel).</li>
@@ -560,7 +565,7 @@
                 <p class="comp-cuentas-ayuda">Cada cuenta guarda su propio Excel de publicaciones; el stock y los competidores se comparten. Al subir el Excel se detecta solo de qué cuenta es: el de la secundaria no trae SKU y se empareja con el stock por medida, marca y modelo.</p>
             </section>
 
-            <section class="upload-section">
+            <section class="upload-section" id="comp-archivos">
                 <div class="upload-card" id="drop-zone-comp-pub">
                     <div class="card-icon">
                         <img src="https://logodownload.org/wp-content/uploads/2018/10/mercado-libre-logo.png" alt="Mercado Libre Logo" class="ml-logo">
@@ -582,7 +587,7 @@
                 </div>
             </section>
 
-            <section class="actions-section">
+            <section class="actions-section" id="comp-comparar">
                 <button id="btn-process-comp" class="btn-primary" disabled>
                     <i class="fa-solid fa-scale-balanced"></i> Comparar con la competencia
                 </button>
@@ -639,7 +644,7 @@
                         <i class="fa-solid fa-users text-info"></i>
                         <div class="stat-info">
                             <span class="stat-value" id="stat-comp-con">0</span>
-                            <span class="stat-label">SKU con competidores cargados</span>
+                            <span class="stat-label">SKU con competidores</span>
                         </div>
                     </div>
                     <div class="stat-card">
@@ -675,7 +680,7 @@
                             <option value="bajar">Podemos bajar</option>
                             <option value="no">No conviene bajar</option>
                             <option value="ganamos">Ya ganamos</option>
-                            <option value="sin">Sin competidores cargados</option>
+                            <option value="sin">Sin competidores</option>
                             <option value="pendientes">Pendientes (sin marcar como lista)</option>
                             <option value="listas">Listas</option>
                         </select>

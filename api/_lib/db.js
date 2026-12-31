@@ -36,6 +36,8 @@ const ESQUEMA = [
         add column if not exists envio numeric, add column if not exists envio_fecha timestamptz`,
     // Puntaje de calidad de ML (0 a 100) y reglas pendientes
     `alter table publicaciones add column if not exists calidad int, add column if not exists mejoras text[], add column if not exists calidad_fecha timestamptz`,
+    // Precios de otros vendedores para la misma cubierta (ver competencia.js)
+    `alter table publicaciones add column if not exists competencia jsonb, add column if not exists competencia_fecha timestamptz`,
     // Product Ads: últimos 30 días de cada cuenta (se reemplaza en cada revisión)
     `create table if not exists publicidad (uid bigint primary key, fecha timestamptz not null default now(), desde date, hasta date, campanas jsonb not null, anuncios jsonb not null)`,
     // Solo se guarda una fila cuando algo cambió: así la base no crece 9.000 filas por día

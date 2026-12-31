@@ -1,5 +1,5 @@
 // Pantalla "Product Ads": gasto y resultado de campañas y anuncios, y qué conviene hacer. No modifica nada.
-// Compara el precio que cubre la publicidad con lo que cobran otros vendedores (se guardan en Competencia ML).
+// Compara el precio que cubre la publicidad con lo que cobran otros vendedores (los cargados a mano en Competencia ML).
 // lugar: true si al menos la mitad de los vendedores está a ese precio o más caro.
 function compararCompetencia(sugerido, lista, ahora) {
     const DIAS = 15, porVendedor = new Map();
@@ -45,12 +45,13 @@ if (typeof document !== 'undefined') (function () {
     let filas = [], campanas = [], grupo = '', visibles = POR_PAGINA, cargada = false, verTodos = false;
     const link = (f) => `https://articulo.mercadolibre.com.ar/${f.mla.replace(/^MLA/, 'MLA-')}`;
 
-    // Los precios de otros vendedores están en este navegador, por SKU y por unidad: no sirven para los kits
+    // La comparación viene de la revisión de la mañana. Si no hay, se usa lo cargado a mano en este navegador
+    // (por SKU y por unidad: no sirve para los kits).
     function sumarCompetencia(filas) {
         let datos = {};
         try { datos = JSON.parse(localStorage.getItem('competenciaML.v1')) || {}; } catch (e) { /* sin datos */ }
         filas.forEach(f => {
-            f.comp = f.sku && !(f.cant > 1) && Object.hasOwn(datos, f.sku) ? compararCompetencia(f.sugerido, datos[f.sku], new Date()) : null;
+            f.comp = f.comp || (f.sku && !(f.cant > 1) && Object.hasOwn(datos, f.sku) ? compararCompetencia(f.sugerido, datos[f.sku], new Date()) : null);
             if (f.grupo !== 'precio' || !f.comp) return;
             const porque = f.hacer.slice(f.hacer.indexOf(': ') + 2), sube = `${plata(f.sugerido)} (+${pct(100 * (f.sugerido / f.precio - 1))})`;
             f.grupo = f.comp.lugar ? 'subir' : 'sacar';
@@ -95,7 +96,7 @@ if (typeof document !== 'undefined') (function () {
         $('pa-filas').innerHTML = l.slice(0, visibles).map(f => `<tr>
             <td class="sv-prod"><a href="${esc(link(f))}" target="_blank" rel="noopener">${esc(f.titulo || f.mla)}</a><small>${esc(f.sku || 'Sin SKU')} · ${esc(f.mla)}</small>${f.campana ? `<small>${esc(f.campana)}</small>` : ''}</td>
             <td class="sv-hacer">${esc(f.hacer)}</td>
-            <td class="sv-num">${plata(f.precio)}${f.comp ? `<small>Otros desde ${plata(f.comp.desde)}</small><small>${n(f.comp.vendedores)} ${f.comp.vendedores === 1 ? 'vendedor' : 'vendedores'} · ${fecha(f.comp.fecha)}</small>` : ''}</td>
+            <td class="sv-num">${plata(f.precio)}${f.comp ? `<small>Otros desde ${plata(f.comp.desde)}</small><small>${n(f.comp.vendedores)} ${f.comp.vendedores === 1 ? 'precio' : 'precios'} · ${fecha(f.comp.fecha)}</small>` : ''}</td>
             <td class="sv-num">${plata(f.gasto)}<small>${n(f.clics)} clics</small></td>
             <td class="sv-num">${plata(f.venta)}${f.grupo === 'agregar' ? `<small>${n(f.solas)} u. en 90 días</small>` : `<small>${n(f.unidades)} u. con anuncio</small><small>${n(f.solas)} u. sin anuncio</small>`}</td>
             <td class="sv-num${mal(f.margen)}">${pct(f.margen)}</td>
@@ -132,7 +133,7 @@ if (typeof document !== 'undefined') (function () {
         const r2 = (x) => x == null ? '' : Math.round(x * 100) / 100;
         const ws = XLSX.utils.json_to_sheet(ordenar(filtradas()).map(f => ({
             Recomendación: GRUPOS[f.grupo][0], 'Qué hacer': f.hacer, SKU: f.sku || '', Publicación: f.mla, Título: f.titulo, 'Campaña actual': f.campana || '', 'Campaña sugerida': f.destino || '',
-            Precio: f.precio, 'Precio sugerido': f.sugerido ?? '', 'Competencia desde': f.comp ? f.comp.desde : '', Vendedores: f.comp ? f.comp.vendedores : '', 'Fecha competencia': f.comp ? f.comp.fecha : '', Gasto: r2(f.gasto), Clics: f.clics, 'Ventas con anuncio': r2(f.venta), 'Unidades con anuncio': f.unidades, 'Unidades sin anuncio': f.solas,
+            Precio: f.precio, 'Precio sugerido': f.sugerido ?? '', 'Competencia desde': f.comp ? f.comp.desde : '', 'Precios comparados': f.comp ? f.comp.vendedores : '', 'Fecha competencia': f.comp ? f.comp.fecha : '', Gasto: r2(f.gasto), Clics: f.clics, 'Ventas con anuncio': r2(f.venta), 'Unidades con anuncio': f.unidades, 'Unidades sin anuncio': f.solas,
             'Te queda %': r2(f.margen), Resultado: r2(f.resultado), Stock: f.stock ?? '', Link: link(f)
         })));
         ws['!cols'] = [20, 70, 20, 16, 55, 30, 30, 12, 14, 16, 11, 16, 12, 8, 16, 16, 16, 12, 12, 8, 55].map(wch => ({ wch }));

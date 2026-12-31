@@ -15,6 +15,9 @@ const tipos = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
     M.item(100, 'MLA420', { title: 'Kit 2 Amortiguadores Peugeot 206', price: 1698785886 });
     M.item(100, 'MLA421', { title: 'Kit 2 Amortiguadores Fiat Uno', price: 9000 });
     M.item(100, 'MLA422', { title: 'Kit 2 Amortiguadores de camión', price: 2900000 });
+    for (let i = 1; i <= 150; i++) { const x = M.items['MLA' + i], t = 'Neumático Marca 205/55 R16 M' + i; x.title = t; x.catalog_product_id = 'MLA9' + i;
+        if (i % 5) x.otras = Array.from({ length: i % 6 + 1 }, (_, k) => [Math.round(x.price * (0.85 + (i % 4) * 0.06 + k * 0.07)), t + ' oferta ' + k, k * 7]);
+        if (i % 3) x.cat = i % 6 === 1 ? ['winning', x.price, x.id, x.price] : ['competing', Math.round(x.price * (0.7 + (i % 5) * 0.06)), 'MLA77' + i, Math.round(x.price * 0.95)]; }
     const camp = (id, name, acos_target, status = 'active') => ({ id, name, status, acos_target, daily_budget: 10000, metrics: { cost: 4000, total_amount: 60000, units_quantity: 90 } });
     M.ads = { 100: { campaigns: [camp(1, 'Potenciar cubiertas', 3), camp(2, 'Mucho margen', 6), camp(3, 'Navidad', 10, 'paused')],
         ads: Array.from({ length: 150 }, (_, k) => k + 1).filter(i => i % 4).map(i => ({ item_id: 'MLA' + i, campaign_id: i % 13 ? 1 + i % 2 : 3, status: i % 17 ? 'active' : 'hold', title: 'Neumatico ' + i, price: 100 + i, brand_value_name: 'Marca',

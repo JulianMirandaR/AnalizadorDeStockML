@@ -2834,6 +2834,28 @@ btnDownloadRestock.addEventListener('click', () => {
     }
     const compsOf = (sku) => store[sku] || [];
 
+    // Datos de la revisión de la mañana: nuestros precios, costos y competencia por SKU (api/_lib/competencia.js).
+    // La cuenta principal los usa directo, sin subir ningún Excel; la secundaria toma de acá solo los competidores.
+    let deApp = null, rivalesApp = new Map();
+    const automatico = () => cuenta === 'principal' && !!deApp;
+    const DIAS_MANUAL = 7;   // con precios de hoy a mano, uno cargado hace más que esto ya no decide
+    // Cargados a mano + los que trae Mercado Libre. Los de nuestra otra cuenta (por su Excel) no son rivales.
+    function todosComps(it) {
+        const r = rivalesApp.get(it.sku);
+        if (!r || !r.rivales.length) return compsOf(it.sku);
+        const otra = pubsCuenta.secundaria || [], ids = new Set(otra.map(p => p.mla.toUpperCase())), k = claveMedida(it.title);
+        const precios = new Set(otra.filter(p => k && claveMedida(p.title) === k).map(p => Math.round(p.precio)));
+        const fecha = deApp.competencia, dia = fecha && new Date(fecha).toLocaleDateString('sv-SE');
+        const ml = r.rivales.filter(x => !(x[4] && ids.has(x[4])) && !precios.has(Math.round(x[0]))).map(([precio, titulo, vendidas, catalogo, mla], i) => ({
+            id: 'ml' + i, deMl: true, precio, titulo, vendidas, gana: !!mla, mla: mla || '', fecha: dia,
+            vendedor: mla ? 'Gana el catálogo' : vendidas ? `Vendió ${vendidas}` : 'Sin ventas',
+            url: catalogo ? 'https://www.mercadolibre.com.ar/p/' + catalogo : urlBusquedaMl({ title: titulo })
+        }));
+        if (!ml.length) return compsOf(it.sku);
+        const vistos = new Set(ml.filter(c => c.mla).map(c => c.mla));
+        return [...ml, ...compsOf(it.sku).filter(c => !vistos.has(c.mla)).map(c => (diasDesde(c.fecha) ?? 99) > DIAS_MANUAL ? { ...c, viejo: true } : c)];
+    }
+
     // Producto de catálogo de ML de cada SKU (se guarda apenas la API lo informa, aunque el 403 impida
     // traer los vendedores): sirve para abrir directo la página del producto y cargar los competidores a mano.
     const CATALOGOS_KEY = 'competenciaML.catalogos.v1';
@@ -3130,6 +3152,10 @@ btnDownloadRestock.addEventListener('click', () => {
         pintar(statusStock, meta('stock'));
         const t = $('comp-pub-cuenta');
         if (t) t.textContent = `${CUENTAS[cuenta].nombre} · ${CUENTAS[cuenta].detalle}`;
+        $('comp-archivos').hidden = $('comp-comparar').hidden = automatico();
+        $('comp-pasos-auto').hidden = !automatico();
+        $('comp-pasos').hidden = automatico();
+        btnMlBuscar.hidden = automatico();
         const h = $('comp-titulo-cuenta');
         if (h) h.textContent = `Cuenta ${CUENTAS[cuenta].nombre.toLowerCase()} · ${CUENTAS[cuenta].detalle}`;
         btnProcess.disabled = !(pubs && costos);
@@ -3143,12 +3169,13 @@ btnDownloadRestock.addEventListener('click', () => {
         pintarCuenta();
         if (opciones.sinRender) return;
         expandidos.clear();
-        if (pubs && costos) {
+        if (automatico() || (pubs && costos)) {
             construir();
             render();
             pintarCambios();
+            pintarEstadoMl(estadoMl);
             resultsPanel.classList.remove('hidden');
-            if (mlConectado && items.length && tocaActualizar() && (hayExtension() || !bloqueoReciente())) buscarCompetidoresMl({ automatica: true });
+            if (!automatico() && mlConectado && items.length && tocaActualizar() && (hayExtension() || !bloqueoReciente())) buscarCompetidoresMl({ automatica: true });
         } else {
             items = [];
             resultsPanel.classList.add('hidden');
@@ -3173,10 +3200,13 @@ btnDownloadRestock.addEventListener('click', () => {
     // Avisos: archivos viejos y publicaciones de la cuenta secundaria que no se pudieron asociar a un SKU
     function pintarAvisoDatos() {
         const el = $('comp-aviso-datos');
-        const viejos = [['stock', 'el <b>Stock del Sistema</b> (costos)'], [CUENTAS[cuenta].tipo, 'las <b>Publicaciones</b> (nuestros precios)']]
+        const d = automatico() && diasDesde(deApp.leido);
+        const viejos = automatico() ? [] : [['stock', 'el <b>Stock del Sistema</b> (costos)'], [CUENTAS[cuenta].tipo, 'las <b>Publicaciones</b> (nuestros precios)']]
             .map(([t, txt]) => ({ t, txt, d: diasDesde(datosGuardados[t] && datosGuardados[t].fecha) }))
             .filter(x => x.d != null && x.d >= 2);
         const msgs = [];
+        if (d >= 2) msgs.push(`<i class="fa-solid fa-clock-rotate-left"></i><span>La revisión de la mañana no corre desde hace ${d} días: estos precios pueden haber cambiado.</span>`);
+        if (automatico() && !deApp.competencia) msgs.push('<i class="fa-solid fa-clock"></i><span>Todavía no se leyó la competencia de esta cuenta. Se lee en la próxima revisión de la mañana; mientras tanto se usan los competidores cargados a mano.</span>');
         if (viejos.length) msgs.push('<i class="fa-solid fa-clock-rotate-left"></i><span>' + viejos.map(x => `${x.txt} es de hace ${x.d} días`).join(' y ') +
             '. Subí el archivo actualizado arriba para que los cálculos estén al día.</span>');
         if (cuenta === 'secundaria' && sinEmparejar.length) msgs.push(`<i class="fa-solid fa-link-slash"></i><span>${sinEmparejar.length} ` +
@@ -3224,6 +3254,15 @@ btnDownloadRestock.addEventListener('click', () => {
 
     // ---------- armado por SKU ----------
     function construir() {
+        if (automatico()) {
+            items = deApp.skus.map(s => {
+                const cv = costosVenta(s.sku, s.mla, s.desc + ' ' + s.title);
+                if (s.com != null) Object.assign(cv, { com: s.com, comReal: true, comFuente: 'la que cobra Mercado Libre en esta publicación, con sus cuotas' });
+                if (s.envio != null) Object.assign(cv, { envio: s.envio, envioReal: true, envioFuente: 'el que te cobra Mercado Libre por esta publicación' });
+                return { ...cv, ...s, com: cv.com, envio: cv.envio, impuestos: s.com != null ? s.impuestos : 0, cargoFijo: s.fijo, nPubs: s.mlas.length, costoIva: s.costo, costoBase: null };
+            });
+            return;
+        }
         const bySku = new Map();
         pubs.forEach(p => {
             if (!bySku.has(p.baseSku)) bySku.set(p.baseSku, []);
@@ -3277,14 +3316,14 @@ btnDownloadRestock.addEventListener('click', () => {
         const envio = it.envio + (it.cargoFijo || 0);
         const recib = (p) => p * (1 - com - imp) - envio;
         const dif = DIFERENCIA_RIVAL;
-        const costo = it.costoBase != null ? it.costoBase * IVA : null;
+        const costo = it.costoIva != null ? it.costoIva : it.costoBase != null ? it.costoBase * IVA : null;
         const recibimos = recib(it.precio);
         const margen = costo != null ? recibimos - costo : null;
         const margenPct = costo ? margen / costo : null;
         // precio más bajo posible: a ese precio lo que recibimos es igual al costo
         const piso = costo != null ? (costo + envio) / (1 - com - imp) : null;
-        const comps = compsOf(it.sku);
-        const conPrecio = comps.filter(c => c.precio > 0);
+        const comps = todosComps(it);
+        const conPrecio = comps.filter(c => c.precio > 0 && !c.viejo);
         const rival = conPrecio.length ? conPrecio.reduce((a, b) => (b.precio < a.precio ? b : a)) : null;
         const r = { costo, com, imp, envio, recibimos, margen, margenPct, piso, comps, rival, estado: 'sin' };
         if (!rival) { r.estado = comps.length ? 'sinprecio' : 'sin'; return r; }
@@ -3348,6 +3387,14 @@ btnDownloadRestock.addEventListener('click', () => {
             .sort(comparador(selOrden.value));
     }
 
+    // Qué pide Mercado Libre para ganar la página de catálogo, y si se puede sin perder
+    function catalogoHtml(it, ev) {
+        const c = it.ganaCatalogo;
+        if (!c) return '';
+        if (c.gana) return '<div class="comp-sub comp-cat"><i class="fa-solid fa-trophy"></i> Ganás el catálogo' + (ev.estado === 'bajar' ? ': quizás no haga falta bajar' : '') + '</div>';
+        const nota = c.minimo == null ? '' : c.para < c.minimo ? ` No conviene: el mínimo es ${fmt$(c.minimo)}` : ' Se puede sin perder';
+        return `<div class="comp-sub comp-cat" title="${esc(c.mla)}, hoy a ${fmt$(c.precio)}"><i class="fa-solid fa-trophy"></i> Para ganar el catálogo: ${fmt$(c.para)}.${nota}</div>`;
+    }
     function sugerenciaHtml(it, ev) {
         switch (ev.estado) {
             case 'bajar':
@@ -3359,7 +3406,7 @@ btnDownloadRestock.addEventListener('click', () => {
             case 'ganamos':
                 return `<span class="status-badge bg-warning">Ya somos más baratos</span>
                     <div class="comp-sub">Por ${fmt$(ev.rival.precio - it.precio)}${ev.podriaSubir ? `. Se podría subir hasta ${fmt$(ev.podriaSubir)} y seguir ganando` : ''}</div>`;
-            case 'sincosto': return `<span class="status-badge bg-info">Sin costo</span><div class="comp-sub">El SKU no está en el stock del sistema</div>`;
+            case 'sincosto': return `<span class="status-badge bg-info">Sin costo</span><div class="comp-sub">${it.duda ? 'El costo es dudoso: revisalo en Costos' : it.costoIva === null ? 'Falta el costo: cargalo en Costos' : 'El SKU no está en el stock del sistema'}</div>`;
             case 'sinprecio': return `<span class="status-badge bg-info">Falta precio</span><div class="comp-sub">Cargá el precio del competidor</div>`;
             default: return `<span class="comp-muted">Sin competidores</span>`;
         }
@@ -3368,7 +3415,7 @@ btnDownloadRestock.addEventListener('click', () => {
     const expandidos = new Set();   // SKU con la lista de competidores desplegada
     const MAX_CHIPS = 3;
     function compsHtml(it, ev) {
-        const orden = ev.comps.slice().sort((a, b) => (a.precio > 0 ? a.precio : Infinity) - (b.precio > 0 ? b.precio : Infinity));
+        const orden = ev.comps.slice().sort((a, b) => !!a.viejo - !!b.viejo || (a.precio > 0 ? a.precio : Infinity) - (b.precio > 0 ? b.precio : Infinity));
         const abierto = expandidos.has(it.sku);
         const visibles = abierto ? orden : orden.slice(0, MAX_CHIPS);
         const ocultos = orden.length - visibles.length;
@@ -3377,7 +3424,10 @@ btnDownloadRestock.addEventListener('click', () => {
             // Una sola línea: [🤖] vendedor (link a la publicación) [FULL] · precio · ✕
             const nombre = c.vendedor || c.mla || 'Publicación';
             const info = `${c.vendedor ? c.vendedor + ' · ' : ''}${c.mla || c.url}${c.auto ? ' · encontrado automáticamente' : ''}${c.fecha ? ' · precio del ' + fmtFecha(c.fecha) : ''}`;
-            return `<div class="comp-chip${best ? ' best' : ''}" title="${esc(info)}">
+            if (c.deMl) return `<div class="comp-chip${best ? ' best' : ''}" title="${esc(c.titulo)} · precio del ${fmtFecha(c.fecha)}">
+                <i class="fa-solid ${c.gana ? 'fa-trophy' : 'fa-store'} comp-manual"></i>
+                <a class="comp-name" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">${esc(c.vendedor)}</a><b class="comp-fijo">${fmt$(c.precio)}</b></div>`;
+            return `<div class="comp-chip${best ? ' best' : ''}${c.viejo ? ' viejo' : ''}" title="${esc(info)}${c.viejo ? ' · precio viejo: no se tiene en cuenta' : ''}">
                 ${c.auto ? '<i class="fa-solid fa-robot comp-auto"></i>' : '<i class="fa-solid fa-user-pen comp-manual"></i>'}
                 <a class="comp-name" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">${esc(nombre)}</a>
                 ${c.full ? '<span class="comp-mini" title="Envío Full">FULL</span>' : ''}
@@ -3423,7 +3473,7 @@ btnDownloadRestock.addEventListener('click', () => {
                     <div class="comp-sub">Recibimos ${fmt$(ev.recibimos)}<br>Costo ${fmt$(ev.costo)}</div>
                     <div class="comp-sub" title="Comisión: ${esc(it.comFuente)}&#10;Envío: ${esc(it.envioFuente)}">Com. ${fmtPct(ev.com)}${ev.imp ? ' + imp. ' + fmtPct(ev.imp) : ''}${it.comReal ? '' : '*'}<br>Envío ${fmt$(ev.envio)}${it.envioReal ? '' : '*'}</div></td>
                 <td class="comp-cell">${compsHtml(it, ev)}</td>
-                <td class="comp-sug">${lista ? '<span class="status-badge bg-success comp-lista-badge"><i class="fa-solid fa-check"></i> Lista</span>' : ''}${sugerenciaHtml(it, ev)}</td>
+                <td class="comp-sug">${lista ? '<span class="status-badge bg-success comp-lista-badge"><i class="fa-solid fa-check"></i> Lista</span>' : ''}${sugerenciaHtml(it, ev)}${catalogoHtml(it, ev)}</td>
             </tr>`;
         }).join('') || `<tr><td colspan="6" style="text-align:center; color:var(--text-secondary);">No hay filas para este filtro.</td></tr>`;
 
@@ -3548,11 +3598,15 @@ btnDownloadRestock.addEventListener('click', () => {
     let mlConectado = false;
     let mlBuscando = false;
 
+    let estadoMl = null;
     function pintarEstadoMl(st) {
+        estadoMl = st;
         mlConectado = !!(st && st.conectado);
         btnMlConectar.hidden = mlConectado;
         btnMlBuscar.disabled = !mlConectado || mlBuscando;
-        if (!st) {
+        if (automatico()) {
+            mlEstado.innerHTML = `Precios nuestros leídos el <b>${fmtFechaHora(deApp.leido)}</b>` + (deApp.competencia ? ` · competencia leída el <b>${fmtFechaHora(deApp.competencia)}</b>` : '') + '. Se actualiza sola todas las mañanas.';
+        } else if (!st) {
             mlEstado.innerHTML = 'La búsqueda automática funciona en la página publicada (<b>analizador-stock-ml.vercel.app</b>), no en una copia local.';
             btnMlConectar.hidden = true;
         } else if (mlConectado) {
@@ -3675,7 +3729,7 @@ btnDownloadRestock.addEventListener('click', () => {
     }
     $('btn-comp-uno-por-uno').addEventListener('click', async () => {
         if (!items.length) { Swal.fire('Primero cargá los Excel', 'Subí las publicaciones y el stock para ver los SKU.', 'info'); return; }
-        const pendientes = items.filter(it => (!chkSoloStock.checked || it.stock > 0) && !it.sinSku && !compsOf(it.sku).length)
+        const pendientes = items.filter(it => (!chkSoloStock.checked || it.stock > 0) && !it.sinSku && !todosComps(it).length)
             .sort((a, b) => (b.ventas || 0) - (a.ventas || 0) || b.stock - a.stock);
         if (!pendientes.length) { Swal.fire('Todo cargado', 'Todos los SKU ya tienen al menos un competidor guardado.', 'success'); return; }
         let hechos = 0;
@@ -3896,7 +3950,7 @@ btnDownloadRestock.addEventListener('click', () => {
     const bloqueoReciente = () => { try { const f = localStorage.getItem(BLOQUEO_KEY); return !!f && Date.now() - new Date(f).getTime() < 7 * 86400000; } catch (e) { return false; } };
     let mlBloqueado = bloqueoReciente();
     function pintarBloqueoMl() {
-        if (!mlBloqueado || document.getElementById('comp-ml-bloqueo')) return;
+        if (automatico() || !mlBloqueado || document.getElementById('comp-ml-bloqueo')) return;
         mlEstado.parentElement.insertAdjacentHTML('afterend', `<div id="comp-ml-bloqueo" class="comp-ml-bloqueo"><i class="fa-solid fa-triangle-exclamation"></i>
             Mercado Libre bloqueó la consulta de vendedores del catálogo (403): la búsqueda automática no trae competidores. Cargalos a mano con <b>+ Competidor</b> o <b>Importar competidores</b>.</div>`);
     }
@@ -3996,7 +4050,7 @@ btnDownloadRestock.addEventListener('click', () => {
     // Panel "Cambios en la última actualización"
     function pintarCambios() {
         const box = $('comp-cambios');
-        if (!ultima || !ultima.fecha || !ultima.anterior) { box.hidden = true; return; }
+        if (automatico() || !ultima || !ultima.fecha || !ultima.anterior) { box.hidden = true; return; }
         const c = ultima.cambios || [];
         const n = (t) => c.filter(x => x.tipo === t).length;
         box.hidden = false;
@@ -4213,6 +4267,7 @@ btnDownloadRestock.addEventListener('click', () => {
             { titulo: 'Precio sugerido', ancho: 14, fmt: MONEDA }, { titulo: 'Neto con precio sugerido', ancho: 14, fmt: MONEDA },
             { titulo: 'Ganancia con precio sugerido', ancho: 14, fmt: MONEDA },
             { titulo: 'Mínimo sin perder', ancho: 14, fmt: MONEDA },
+            { titulo: 'Para ganar el catálogo', ancho: 14, fmt: MONEDA },
             { titulo: 'Origen comisión', ancho: 34 }, { titulo: 'Origen envío', ancho: 34 }
         ];
         const datosSku = filas.map(({ it, ev }) => {
@@ -4229,7 +4284,7 @@ btnDownloadRestock.addEventListener('click', () => {
                 ev.rival ? r0(it.precio - ev.rival.precio) : null,
                 ev.rival ? (it.precio - ev.rival.precio) / ev.rival.precio : null,
                 baja ? r0(ev.objetivo) : null, baja ? r0(ev.recibObjetivo) : null, baja ? r0(ev.margenObjetivo) : null,
-                r0(ev.piso), it.comFuente, it.envioFuente
+                r0(ev.piso), it.ganaCatalogo && !it.ganaCatalogo.gana ? r0(it.ganaCatalogo.para) : null, it.comFuente, it.envioFuente
             ];
         });
         const wsSku = hoja(colSku, datosSku, filas.map(({ ev }) => colorFila(ev)));
@@ -4304,15 +4359,36 @@ btnDownloadRestock.addEventListener('click', () => {
     // ---------- arranque ----------
     // Con archivos guardados se arma la tabla sola; si ML está conectado y pasó un día
     // desde la última actualización, los precios de la competencia se actualizan solos.
-    restaurarDatos();
-    if (pubs && costos) {
-        construir();
-        render();
-        resultsPanel.classList.remove('hidden');
+    async function cargarApp() {
+        try {
+            const r = await fetch('/api/ml/sinventas?ver=competencia', { credentials: 'same-origin', cache: 'no-store' });
+            const d = r.ok && (r.headers.get('content-type') || '').includes('json') ? await r.json() : null;
+            if (!d || !d.activa || !(d.skus || []).length) return false;
+            deApp = d; rivalesApp = new Map(d.skus.map(s => [s.sku, s]));
+            d.skus.forEach(s => { if (s.catalogo) catalogos[s.sku] = s.catalogo; });
+            return true;
+        } catch (e) { return false; }
     }
-    pintarCambios();
-    consultarEstadoMl().then(() => {
+    function mostrar() {
+        pintarCuenta();
+        if (automatico() || (pubs && costos)) {
+            construir();
+            render();
+            resultsPanel.classList.remove('hidden');
+        }
+        pintarCambios();
+        pintarEstadoMl(estadoMl);
+    }
+    restaurarDatos();
+    // Al volver a entrar a la sección se leen de nuevo, por si cambió un costo o corrió la revisión
+    let leidoApp = 0;
+    document.addEventListener('seccion', async () => {
+        if (!$('tab-competencia').classList.contains('active') || Date.now() - leidoApp < 60000 || !leidoApp) return;
+        leidoApp = Date.now();
+        if (await cargarApp()) mostrar();
+    });
+    cargarApp().then(() => { leidoApp = Date.now(); mostrar(); return consultarEstadoMl(); }).then(() => {
         if (mlConectado) pintarBloqueoMl();
-        if (mlConectado && items.length && tocaActualizar() && (hayExtension() || !bloqueoReciente())) buscarCompetidoresMl({ automatica: true });
+        if (!automatico() && mlConectado && items.length && tocaActualizar() && (hayExtension() || !bloqueoReciente())) buscarCompetidoresMl({ automatica: true });
     });
 })();

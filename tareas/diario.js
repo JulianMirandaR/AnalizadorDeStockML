@@ -7,6 +7,7 @@ const ml = require('../api/_lib/ml');
 const { preciosRaros } = require('../api/_lib/precios');
 const { pendientes } = require('../api/_lib/calidad');
 const publicidad = require('../api/_lib/publicidad');
+const competencia = require('../api/_lib/competencia');
 
 const DIA = 86400000;
 const CFG = {
@@ -238,6 +239,24 @@ async function leerCalidad(pedir, uid) {
     return { pedidas: pend.length, leidas };
 }
 
+// Precios de la competencia de cada cubierta. 404 = ML no tiene publicaciones comparables.
+async function leerCompetencia(pedir, uid) {
+    const pend = await db.q(`select mla from publicaciones where uid = $1 and estado = 'active' and categoria = any($2::text[]) order by mla`, [uid, competencia.CUBIERTAS]);
+    let leidas = 0;
+    for (const lote of lotes(pend, 200)) {
+        const filas = [];
+        await ml.mapLimit(lote, CFG.paralelo, async ({ mla }) => {
+            const c = await pedir(`/items/${mla}/price_to_win?version=v2`), s = await pedir(`/suggestions/items/${mla}/details`);
+            if ((c.ok || c.status === 404) && (s.ok || s.status === 404)) filas.push({ mla, c: competencia.resumir(c.ok && c.data, s.ok && s.data) });
+        });
+        if (filas.length) await db.q(`update publicaciones p set competencia = n.c, competencia_fecha = now()
+            from jsonb_to_recordset($1::jsonb) as n(mla text, c jsonb) where p.mla = n.mla`, [JSON.stringify(filas)]);
+        leidas += filas.length;
+        if (!filas.length) break;
+    }
+    return { pedidas: pend.length, leidas };
+}
+
 // Campañas y anuncios de Product Ads, últimos 30 días cerrados. Si falla se conserva lo anterior y el resto sigue.
 async function leerPublicidad(pedir, uid) {
     const dia = (n) => new Date(Date.now() - n * DIA).toLocaleDateString('sv-SE', { timeZone: 'America/Argentina/Buenos_Aires' });
@@ -325,6 +344,10 @@ async function correrCuenta(uid, avisar, forzar) {
         detalle.calidad = q.leidas;
         if (q.leidas < q.pedidas * 0.95) avisos.push(`faltó la calidad de ${q.pedidas - q.leidas} publicaciones`);
         avisar('calidad leída');
+        const k = await leerCompetencia(pedir, uid);
+        detalle.competencia = k.leidas;
+        if (k.leidas < k.pedidas * 0.95) avisos.push(`faltó la competencia de ${k.pedidas - k.leidas} cubiertas`);
+        avisar('competencia leída');
         const a = await leerPublicidad(pedir, uid);
         detalle.anuncios = a.leidos || 0;
         if (a.falta && a.falta !== 'sin publicidad') avisos.push(`no se pudo leer la publicidad (${a.falta})`);

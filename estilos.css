@@ -750,6 +750,10 @@ tbody tr:hover {
 }
 .comp-chip.best { border-color: rgba(245,158,11,0.6); background: rgba(245,158,11,0.08); }
 .comp-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#tab-competencia .upload-section[hidden], #tab-competencia .actions-section[hidden], #tab-competencia .steps-list[hidden] { display: none; }
+.comp-fijo { font-size: 0.85rem; white-space: nowrap; padding: 0.1rem 0.3rem; }
+.comp-chip.viejo { opacity: 0.55; }
+.comp-cat { margin-top: 0.35rem; }
 .comp-manual { color: var(--text-secondary); font-size: 0.7rem; }
 .comp-chip .comp-del { margin-left: 0; flex-shrink: 0; }
 .comp-chip .comp-price, .comp-chip .comp-mini, .comp-chip > i { white-space: nowrap; flex-shrink: 0; }

@@ -67,6 +67,11 @@ function mlSimulado() {
             const i = M.items[m[1]]; if (!i || !i.calidad) return resp(404, {});
             return resp(200, { score: i.calidad[0], buckets: [{ key: 'X', variables: null }, { key: 'Y', variables: [{ rules: [{ key: 'LISTA', status: 'COMPLETED' }, ...i.calidad.slice(1).map(key => ({ key, status: 'PENDING' }))] }] }] });
         }
+        if ((m = p.match(/^\/items\/(\w+)\/price_to_win$/))) { const c = (M.items[m[1]] || {}).cat; return resp(200, c ? { item_id: m[1], status: c[0], price_to_win: c[1], winner: { item_id: c[2], price: c[3] } } : { item_id: m[1], status: 'not_listed', price_to_win: null }); }
+        if ((m = p.match(/^\/suggestions\/items\/(\w+)\/details$/))) {
+            const l = (M.items[m[1]] || {}).otras; if (!l) return resp(404, {});
+            return resp(200, { item_id: m[1], metadata: { graph: l.map(([amount, title, sold_quantity]) => ({ price: { amount }, info: { title, sold_quantity } })) } });
+        }
         if (p === '/advertising/advertisers') return M.ads && M.ads[uid] ? resp(200, { advertisers: [{ advertiser_id: uid, site_id: 'MLA' }] }) : resp(403, {});
         if ((m = p.match(/^\/advertising\/MLA\/advertisers\/(\d+)\/product_ads\/(campaigns|ads)\/search$/))) {
             if (op.headers['Api-Version'] !== '2') return resp(404, {});

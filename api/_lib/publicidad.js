@@ -2,6 +2,7 @@
 // Son propuestas para que las aplique una persona: acá no se modifica ninguna campaña.
 const db = require('./db');
 const costos = require('./costos');
+const competencia = require('./competencia');
 
 const REGLAS = {
     ventasEsperadas: 3,  // con clics para 3 ventas (según el promedio de la cuenta) ya se puede juzgar un anuncio
@@ -99,7 +100,7 @@ function analizar(anuncios, campanas, pubs) {
     return { filas: todas, campanas: resumen };
 }
 
-const CAMPOS = ['mla', 'sku', 'titulo', 'precio', 'cant', 'stock', 'campana', 'gasto', 'clics', 'venta', 'unidades', 'solas', 'margen', 'resultado', 'grupo', 'hacer', 'destino', 'sugerido'];
+const CAMPOS = ['mla', 'sku', 'titulo', 'precio', 'cant', 'stock', 'campana', 'gasto', 'clics', 'venta', 'unidades', 'solas', 'margen', 'resultado', 'grupo', 'hacer', 'destino', 'sugerido', 'comp'];
 async function listar(uid) {
     await costos.preparar();
     const [guardado] = await db.q('select desde::text as desde, hasta::text as hasta, campanas, anuncios from publicidad where uid = $1', [uid]);
@@ -116,6 +117,10 @@ async function listar(uid) {
         return { vendidas: 0, ...x, ...mas.get(x.mla), queda: x.grupo === 'dudoso' ? null : x.queda };
     });
     const r = analizar(guardado.anuncios, guardado.campanas, pubs);
+    // Qué cobran otros por la misma cubierta (por unidad: no sirve para los kits)
+    const k = await competencia.listar(uid, c), rivales = new Map(k.skus.flatMap(s => s.mlas.map(mla => [mla, s.rivales])));
+    const dia = k.competencia && new Date(k.competencia).toLocaleDateString('sv-SE', { timeZone: 'America/Argentina/Buenos_Aires' });
+    r.filas.forEach(f => { f.comp = f.cant > 1 || !rivales.has(f.mla) ? null : competencia.resumenPara(rivales.get(f.mla), f.sugerido, dia); });
     return { desde: guardado.desde, hasta: guardado.hasta, campanas: r.campanas, campos: CAMPOS, filas: r.filas.map(f => CAMPOS.map(k => f[k] == null ? null : f[k])) };
 }
 

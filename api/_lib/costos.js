@@ -216,4 +216,12 @@ async function listar(uid) {
     };
 }
 
-module.exports = { PROVEEDORES, CARGOS, ganancia, guardarCorreccion, guardarCargos, preparar, costoDe, unidadesTitulo, medida, partirSku, cruzar, grupoDe, guardarLista, guardarReglas, listar };
+// Costo con IVA de una sola publicación, con las mismas reglas que la pantalla Costos
+async function costoDePublicacion(mla) {
+    await preparar();
+    const [listas, pubs] = await Promise.all([db.q('select proveedor, filas, reglas from listas_costos'), db.q('select mla, sku, titulo, precio::float as precio from publicaciones where mla = $1', [mla])]);
+    const reglas = (id) => (listas.find(l => l.proveedor === id) || {}).reglas || {};
+    return { ...(pubs.length ? cruzar(pubs, listas, reglas('correcciones'))[0] : {}), cargos: { ...CARGOS, ...reglas('cargos') } };
+}
+
+module.exports = { costoDePublicacion, PROVEEDORES, CARGOS, ganancia, guardarCorreccion, guardarCargos, preparar, costoDe, unidadesTitulo, medida, partirSku, cruzar, grupoDe, guardarLista, guardarReglas, listar };

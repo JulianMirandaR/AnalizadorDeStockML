@@ -43,6 +43,13 @@ function mlSimulado() {
             M.rt[uid] = 'rt' + (++M.renovaciones);
             return resp(200, { access_token: 'at-' + uid, refresh_token: `${uid}:${M.rt[uid]}`, user_id: Number(uid), expires_in: 21600 });
         }
+        // Solo se acepta cambiar el precio, y solo si la prueba lo habilita
+        if (op.method === 'PUT' && M.permitirPrecios && /^\/items\/\w+$/.test(p)) {
+            const i = M.items[p.split('/')[2]], b = JSON.parse(op.body); M.escrituras = (M.escrituras || []).concat({ p, b });
+            if (i.automatico) return resp(400, { message: 'Validation error', cause: [{ message: 'Cannot modify price on items with dynamic pricing' }] });
+            if (M.sinPermiso) return resp(403, { message: 'forbidden' });
+            i.price = b.price || b.variations[0].price; return resp(200, i);
+        }
         if (op.method && op.method !== 'GET') throw new Error('ESCRITURA A ML: ' + p);
         M.pedidos.push(p);
         const uid = Number(String(op.headers.Authorization).split('at-')[1]);
@@ -60,7 +67,7 @@ function mlSimulado() {
         // Comisión 13%; Premium suma cuotas: 12,9%, o 8,5% con el plan de 3
         if (p === '/sites/MLA/listing_prices') {
             const c = q.get('listing_type_id') !== 'gold_pro' ? 0 : q.get('tags') === '3x_campaign' ? 8.5 : 12.9;
-            return resp(200, { listing_type_id: q.get('listing_type_id'), sale_fee_details: { percentage_fee: 13 + c, financing_add_on_fee: c, fixed_fee: 0 } });
+            return resp(200, { listing_type_id: q.get('listing_type_id'), sale_fee_details: { percentage_fee: 13 + c, financing_add_on_fee: c, fixed_fee: M.fijo ? M.fijo(Number(q.get('price'))) : 0 } });
         }
         if (p.endsWith('/shipping_options/free')) { const i = M.items[q.get('item_id')]; return i && i.envio != null ? resp(200, { coverage: { all_country: { list_cost: i.envio } } }) : resp(404, {}); }
         if ((m = p.match(/^\/item\/(\w+)\/performance$/))) {

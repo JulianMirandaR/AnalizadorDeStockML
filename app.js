@@ -97,15 +97,16 @@ mostrarSeccion(location.hash.slice(1));
         if (p.porque === 'nombre') return `Lo habitual en «${p.nombre}» es ${plata(p.ref)}`;
         return 'Muy por encima del resto de tus publicaciones';
     }
-    const filaRara = (p) => `<li><div><a href="https://articulo.mercadolibre.com.ar/${esc(p.mla.replace(/^MLA/, 'MLA-'))}" target="_blank" rel="noopener">${esc(p.titulo)}</a><small>${esc(p.sku || 'Sin SKU')} · ${esc(p.mla)}</small></div>
-        <div><b>${plata(p.precio)}</b><small>${esc(motivo(p))}</small></div><button type="button" data-ok="${esc(p.mla)}" aria-label="El precio de ${esc(p.titulo)} está bien">Está bien</button></li>`;
+    const filaRara = (p) => `<li data-mla="${esc(p.mla)}"><div><a href="https://articulo.mercadolibre.com.ar/${esc(p.mla.replace(/^MLA/, 'MLA-'))}" target="_blank" rel="noopener">${esc(p.titulo)}</a><small>${esc(p.sku || 'Sin SKU')} · ${esc(p.mla)}</small></div>
+        <div><b>${plata(p.precio)}</b><small>${esc(motivo(p))}</small></div><div class="ini-botones"><button type="button" class="principal" data-corregir="${esc(p.mla)}" aria-label="Corregir el precio de ${esc(p.titulo)}">Corregir precio</button><button type="button" data-ok="${esc(p.mla)}" aria-label="El precio de ${esc(p.titulo)} está bien">Está bien</button></div></li>`;
     function htmlRaros(todos) {
+        todos = todos.filter(p => !p.corregido);
         const l = todos.filter(p => !estaOk(p)), ocultos = todos.length - l.length;
         const grupo = (t, x) => x.length ? `<h4>${t} <span>${n(x.length)}</span></h4><ul>${x.map(filaRara).join('')}</ul>` : '';
         const revisar = l.filter(p => !p.seguro), seguros = l.length - revisar.length;
         if (!todos.length) return '';
         return `<div class="ini-raros${seguros ? ' con-alerta' : ''}"><h3>${seguros ? `Revisá ${seguros === 1 ? 'este precio' : `estos ${n(seguros)} precios`}` : 'Precios: sin alertas importantes'}</h3>
-            ${seguros ? '<p>Parecen mal cargados. Corregilos en Mercado Libre; la lista se actualiza cada mañana.</p>' : ''}
+            ${seguros ? '<p>Parecen mal cargados. Con «Corregir precio» elegís cuánto ganar y ves la cuenta antes de aplicarlo.</p>' : ''}
             ${grupo('Muy baratos: podés vender a pérdida', l.filter(p => p.seguro && p.tipo === 'barato'))}${grupo('Muy caros', l.filter(p => p.seguro && p.tipo === 'caro'))}
             ${revisar.length ? `<details><summary>${n(revisar.length)} más caros que lo habitual, pueden estar bien</summary><ul>${revisar.map(filaRara).join('')}</ul></details>` : ''}
             ${ocultos ? `<button type="button" class="ini-raros-volver" data-volver>Volver a mostrar ${n(ocultos)} que marcaste como correctos</button>` : ''}</div>`;
@@ -114,6 +115,8 @@ mostrarSeccion(location.hash.slice(1));
         const pintar = () => { const abierto = !!div.querySelector('details[open]'); div.innerHTML = htmlRaros(todos); const d = div.querySelector('details'); if (d) d.open = abierto; };
         div.addEventListener('click', (e) => {
             const b = e.target.closest('button'); if (!b) return;
+            if (b.dataset.corregir) { const p = todos.find(x => x.mla === b.dataset.corregir); abrirCorreccion(b.closest('li'), p, b); return; }   // corregir_precio.js
+            if (!b.dataset.ok && !('volver' in b.dataset)) return;
             const ok = leerOk();
             if (b.dataset.ok) { const p = todos.find(x => x.mla === b.dataset.ok); ok[p.mla] = p.precio; } else todos.forEach(p => { delete ok[p.mla]; });
             try { localStorage.setItem(CLAVE_OK, JSON.stringify(ok)); } catch (err) { return; }

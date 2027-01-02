@@ -24,13 +24,13 @@ const tipos = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
             metrics: { cost: i * 1.7, clicks: i * 3, prints: i * 90, total_amount: i % 9 ? (100 + i) * (i % 6) : 0, units_quantity: i % 9 ? i % 6 : 0, organic_units_quantity: i % 3 } })) } };
     await costos.preparar();
     await costos.guardarLista('stock', 'ejemplo.xlsx', Array.from({ length: 280 }, (_, k) => [`SKU-MLA${k + 1}`, (100 + k) * (0.3 + (k % 8) * 0.04), '', 'Ejemplo']), true);
-    await correr();
+    await correr(); M.permitirPrecios = true;
     await db.q(`update corridas set estado = 'error', detalle = '{"error":"ejemplo de falla"}' where uid = 200`);
     http.createServer(async (req, res) => {
         const u = new URL(req.url, 'http://x'), api = u.pathname.match(/^\/api\/ml\/([\w-]+)$/);
         if (u.pathname === '/entrar') { res.setHeader('Set-Cookie', `ml_auth=${db.firmar({ uid: 100, hasta: Date.now() + 1e8 })}; Path=/api/ml; HttpOnly`); res.statusCode = 302; res.setHeader('Location', '/'); return res.end(); }
         if (api) { try { return await require('../api/ml/' + api[1])(req, res); } catch (e) { res.statusCode = 500; return res.end(e.message); } }
-        const f = { '/': 'index.html', '/app.js': 'app.js', '/estilos.css': 'estilos.css', '/costos_ml.js': 'costos_ml.js', '/sinventas.js': 'sinventas.js', '/costos.js': 'costos.js', '/calidad.js': 'calidad.js', '/publicidad.js': 'publicidad.js', '/precios_hoy.js': 'precios_hoy.js' }[u.pathname];
+        const f = { '/': 'index.html', '/app.js': 'app.js', '/estilos.css': 'estilos.css', '/costos_ml.js': 'costos_ml.js', '/sinventas.js': 'sinventas.js', '/costos.js': 'costos.js', '/calidad.js': 'calidad.js', '/publicidad.js': 'publicidad.js', '/precios_hoy.js': 'precios_hoy.js', '/corregir_precio.js': 'corregir_precio.js' }[u.pathname];
         if (!f) { res.statusCode = 404; return res.end(); }
         res.setHeader('Content-Type', tipos[path.extname(f)] + '; charset=utf-8'); res.end(fs.readFileSync(path.join(raiz, f)));
     }).listen(5179, '127.0.0.1', () => console.log('http://localhost:5179'));

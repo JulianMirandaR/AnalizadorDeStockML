@@ -989,3 +989,25 @@ tbody tr:hover {
 /* --- Auditoría Stock --- */
 .aud-carga { display: flex; flex-direction: column; gap: 1rem; max-width: 560px; width: 100%; margin: 0 auto; }
 .aud-estado { text-align: center; color: var(--text-secondary); font-size: 0.95rem; }
+
+/* Corregir precio desde Inicio */
+.ini-raros .ini-botones { display: flex; gap: 0.5rem; }
+.ini-raros button.principal { border-color: #2563eb; background: #2563eb; color: #fff; }
+.ini-raros button.principal:hover { background: #1d4ed8; }
+.ini-raros button:disabled { opacity: 0.5; cursor: default; }
+.corr { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(15rem, 1fr) minmax(0, 1.4fr); gap: 1rem 2rem; margin-top: 0.3rem; padding: 1rem 1.1rem; border-radius: 8px; background: var(--bg-secondary); }
+.corr label { display: block; font-size: 0.88rem; color: var(--text-secondary); }
+.corr-rapidos + label { margin-top: 0.8rem; }
+.corr input { width: 100%; margin-top: 0.25rem; padding: 0.5rem 0.7rem; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-primary); color: var(--text-primary); font: inherit; font-size: 1rem; }
+.corr input:focus-visible { outline: 2px solid #93c5fd; outline-offset: 1px; }
+.corr-rapidos { display: flex; gap: 0.4rem; margin-top: 0.4rem; }
+.ini-raros .corr-rapidos button { padding: 0.25rem 0.6rem; font-size: 0.82rem; }
+.corr dl { display: grid; grid-template-columns: 1fr auto; gap: 0.2rem 1rem; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+.corr dt { color: var(--text-secondary); }
+.corr dd { margin: 0; text-align: right; }
+.corr .total { font-size: 1.05rem; font-weight: 600; color: var(--text-primary); }
+.corr .corr-aviso { margin-top: 0.7rem; color: #fcd34d; }
+.corr .corr-error { margin-top: 0.7rem; color: #fca5a5; }
+.corr-pie { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.9rem; }
+.corr-listo { color: #86efac; }
+@media (max-width: 760px) { .corr { grid-template-columns: minmax(0, 1fr); } .ini-raros .ini-botones { grid-column: 1 / -1; } }

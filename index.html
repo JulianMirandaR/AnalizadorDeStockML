@@ -201,11 +201,9 @@
             <div id="sv-aviso" class="ini-aviso" role="status" hidden></div>
             <div id="sv-contenido" class="sv-contenido" hidden>
                 <section class="sv-stock" aria-labelledby="sv-stock-t">
-                    <div><h2 id="sv-stock-t">Tu stock</h2><p>Subí el Excel de cubiertas y el de Lüsqtoff. Lo demás figura como dropshipping.</p></div>
+                    <div><h2 id="sv-stock-t">Tu stock</h2><p>Sale de los Excel que subís en Auditoría stock. Lo demás figura como dropshipping.</p></div>
                     <dl id="sv-stock-listas"></dl>
-                    <button type="button" id="sv-stock-elegir" class="sv-boton">Subir Excel de stock</button>
-                    <input type="file" id="sv-stock-archivos" accept=".xlsx,.xls" multiple hidden>
-                    <ul id="sv-stock-progreso" role="status"></ul>
+                    <a href="#nuevos" class="ca-ir">Subir en Auditoría stock</a>
                 </section>
                 <div id="sv-grupos" class="sv-grupos" role="group" aria-label="Filtrar por motivo"></div>
                 <div class="sv-filtros">
@@ -248,7 +246,7 @@
                     <i class="fa-solid fa-clipboard-check"></i>
                     <h1>Auditoría stock</h1>
                 </div>
-                <p>Subí tu Excel de stock y se compara con tus cubiertas activas en Mercado Libre.</p>
+                <p>Compara el stock de tus depósitos con lo que tenés publicado en Mercado Libre: cubiertas y Lüsqtoff.</p>
             </header>
 
             <section class="aud-carga">
@@ -258,11 +256,12 @@
                     <div class="card-icon">
                         <i class="fa-solid fa-server"></i>
                     </div>
-                    <h3>Tu Excel de stock</h3>
-                    <p>Arrastralo acá o hacé clic para elegirlo. Los repuestos y el stock de Full no se comparan.</p>
-                    <input type="file" id="file-sys-nuevos" accept=".xlsx, .xls, .csv" hidden>
-                    <div class="file-status" id="status-sys-nuevos">Sin archivo</div>
+                    <h3>Subir Excel de stock</h3>
+                    <p>El de cubiertas y el de Lüsqtoff, juntos o de a uno. Quedan guardados y también se usan en Sin ventas. El stock de Full no se cuenta.</p>
+                    <input type="file" id="file-sys-nuevos" accept=".xlsx, .xls, .csv" multiple hidden>
+                    <div class="aud-progreso" id="status-sys-nuevos" role="status"></div>
                 </div>
+                <div id="listas-nuevos" class="sv-grupos" role="group" aria-label="Qué stock revisar"></div>
             </section>
 
             <section class="actions-section">

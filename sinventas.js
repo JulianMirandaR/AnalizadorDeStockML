@@ -5,7 +5,7 @@
     const n = (x) => Number(x || 0).toLocaleString('es-AR');
     const plata = (x) => x == null ? '—' : '$ ' + Math.round(x).toLocaleString('es-AR');
     const POR_PAGINA = 100;
-    let listas = [], cuenta = '', ocupado = false;
+    let listas = [];
     let GRUPOS = {}, filas = [], reglas = {}, grupo = '', visibles = POR_PAGINA, cargada = false;
 
     const armarGrupos = (r) => ({
@@ -65,8 +65,8 @@
         $('sv-aviso').innerHTML = `<span>${esc(texto)}</span>${conectar ? '<button type="button">Conectar Mercado Libre</button>' : ''}`;
         if (conectar) $('sv-aviso').querySelector('button').addEventListener('click', () => { if (!window.open('/api/ml/login', 'ml-login', 'width=620,height=760')) location.href = '/api/ml/login'; });
     }
-    async function cargar(uid, callado) {
-        if (!callado) avisar('Cargando publicaciones…');
+    async function cargar(uid) {
+        avisar('Cargando publicaciones…');
         let r, d;
         try {
             r = await fetch('/api/ml/sinventas' + (uid ? '?cuenta=' + encodeURIComponent(uid) : ''), { credentials: 'same-origin', cache: 'no-store' });
@@ -76,7 +76,7 @@
         if (!r.ok) { cargada = false; return avisar(d.error || 'No se pudo cargar la lista.'); }
         if (!d.activa) return avisar('La actualización diaria todavía no está activada.');
         filas = d.filas.map(v => { const f = Object.fromEntries(d.campos.map((c, i) => [c, v[i]])); f.hacer = f.hacer.map(i => d.textos[i]); return f; });
-        listas = d.stockListas || []; cuenta = d.cuenta; pintarListas();
+        listas = d.stockListas || []; pintarListas();
         reglas = d.reglas; GRUPOS = armarGrupos(reglas); grupo = ''; visibles = POR_PAGINA;
         $('sv-cuenta').innerHTML = d.cuentas.map(c => `<option value="${esc(c.uid)}"${c.uid === d.cuenta ? ' selected' : ''}>${esc(c.nick || c.uid)}</option>`).join('');
         $('sv-cuenta-campo').hidden = d.cuentas.length < 2;
@@ -95,55 +95,7 @@
         XLSX.writeFile(wb, `Sin_ventas_ML_${new Date().toLocaleDateString('sv-SE')}.xlsx`);
     }
 
-    // ---------- stock propio ----------
-    // Del Excel del sistema: suma los depósitos (sin ML Full) y separa cubiertas de Lüsqtoff. Lo demás no se guarda.
-    function interpretarStock(hoja) {
-        const t = (x) => String(x == null ? '' : x).trim().toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-        const i = hoja.slice(0, 10).findIndex(r => r.some(c => t(c) === 'SKU') && r.some(c => t(c) === 'CATEGORIA'));
-        if (i < 0) return null;
-        const cab = Array.from(hoja[i], t), sku = cab.indexOf('SKU'), cat = cab.indexOf('CATEGORIA'), prov = cab.indexOf('PROVEEDOR');
-        const depositos = cab.flatMap((c, j) => /^STOCK /.test(c) && !/TOTAL|MINIMO|FULL/.test(c) ? [j] : []);
-        if (!depositos.length) return null;
-        const r = { cubiertas: [], lusqtoff: [] };
-        hoja.slice(i + 1).forEach(f => {
-            const k = String(f[sku] == null ? '' : f[sku]).trim(); if (!k) return;
-            const tipo = prov >= 0 && /TIENDA TECHNO|LUSQTOFF/.test(t(f[prov])) ? 'lusqtoff' : /RADIAL|TRACTOR/.test(t(f[cat])) ? 'cubiertas' : null;
-            if (tipo) r[tipo].push([k, depositos.reduce((s, j) => s + (Number(f[j]) || 0), 0)]);
-        });
-        return r;
-    }
-    async function enviarStock(stockPropio) {
-        const cuerpo = await new Response(new Blob([JSON.stringify({ stockPropio })]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
-        const r = await fetch('/api/ml/listas', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/octet-stream' }, body: cuerpo });
-        const d = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(d.error || 'No se pudo guardar. Probá de nuevo.');
-        return d;
-    }
-    async function subirStock(archivos) {
-        if (ocupado || !archivos.length) return;
-        ocupado = true; $('sv-stock-elegir').disabled = true;
-        const lineas = [], decir = (x) => { $('sv-stock-progreso').innerHTML = [...lineas, ...(x ? [x] : [])].map(t => `<li>${esc(t)}</li>`).join(''); };
-        for (const a of archivos) {
-            decir(`Leyendo ${a.name}…`);
-            await new Promise(r => setTimeout(r, 30));
-            try {
-                const wb = (window.__XLSX_READ__ || XLSX).read(new Uint8Array(await a.arrayBuffer()), { type: 'array' });
-                const s = interpretarStock(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' }));
-                const hay = s ? Object.keys(s).filter(k => s[k].length) : [];
-                if (!hay.length) { lineas.push(`${a.name}: no encontré cubiertas ni Lüsqtoff. No se cambió nada.`); continue; }
-                for (const k of hay) {
-                    const d = await enviarStock({ lista: k, archivo: a.name, filas: s[k] });
-                    lineas.push(`${listas.find(l => l.id === k).nombre}: ${n(d.guardada)} códigos, ${n(d.conStock)} con stock.`);
-                }
-            } catch (e) { lineas.push(`${a.name}: ${e.message}`); }
-        }
-        decir('Actualizando la lista…');
-        await cargar(cuenta, true);
-        decir(); ocupado = false; $('sv-stock-elegir').disabled = false; $('sv-stock-archivos').value = '';
-    }
-    $('sv-stock-elegir').addEventListener('click', () => $('sv-stock-archivos').click());
-    $('sv-stock-archivos').addEventListener('change', (e) => subirStock([...e.target.files]));
-
+    document.addEventListener('stock-propio', () => { cargada = false; }); // se subió un Excel nuevo en Auditoría stock
     const refiltrar = () => { visibles = POR_PAGINA; pintar(); };
     let demora;
     $('sv-buscar').addEventListener('input', () => { clearTimeout(demora); demora = setTimeout(refiltrar, 200); });

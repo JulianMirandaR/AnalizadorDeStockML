@@ -1004,5 +1004,7 @@ button.stat-card[aria-pressed="true"] .stat-label { color: inherit; }
 .sv-stock dt { color: var(--suave); }
 .sv-stock dd { margin: 0; font-weight: 600; }
 .sv-stock dd small { display: block; font-weight: 400; color: var(--suave); overflow-wrap: anywhere; }
-.sv-stock ul { flex-basis: 100%; margin: 0; padding: 0; list-style: none; }
-.sv-stock ul:empty { display: none; }
+.sv-stock .ca-ir { margin: 0; }
+.aud-carga { max-width: 760px; }
+.aud-progreso span { display: block; }
+.aud-progreso:not(:empty) { margin-top: 0.8rem; }

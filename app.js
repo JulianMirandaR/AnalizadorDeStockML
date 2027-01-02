@@ -623,41 +623,98 @@ const statsNuevos = {
     other: document.getElementById('stat-other-nuevos')
 };
 
-let dataMlNuevos = null;        // { SKU: { stock, title } }: cubiertas activas, leídas por la revisión diaria
+let listaNuevos = 'cubiertas';  // qué se revisa: cubiertas o lusqtoff
+let mlNuevos = null;            // respuesta de la app: publicaciones de las dos listas
+let stockNuevos = {};           // Excel guardados: { cubiertas: { nombre, archivo, subida, filas }, lusqtoff: … }
+let dataMlNuevos = null;        // { SKU: { stock, title } }: publicaciones activas de la lista elegida
 let otrosMlNuevos = new Set();  // SKU activos en ML en otra categoría
 let dataSysNuevos = null;
 let finalResultsNuevos = [];
 let mlArrayBufferNuevos = null; // bytes originales de la planilla de ML (para re-subir)
 let mlSheetNameNuevos = null;   // hoja de datos de esa planilla ("Publicaciones")
 
-function setupDropZoneNuevos(dropZone, fileInput, statusElement, type) {
-    dropZone.addEventListener('click', () => fileInput.click());
-    
-    dropZone.addEventListener('dragover', (e) => {
-        e.preventDefault();
-        dropZone.classList.add('drag-over');
+// Del Excel del sistema: suma los depósitos (sin ML Full) y separa cubiertas de Lüsqtoff. Lo demás no se guarda.
+// Cada fila: [SKU, stock en los depósitos, descripción, stock en ML Full]
+function interpretarStock(hoja) {
+    const t = (x) => String(x == null ? '' : x).trim().toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const i = hoja.slice(0, 10).findIndex(r => r.some(c => t(c) === 'SKU') && r.some(c => t(c) === 'CATEGORIA'));
+    if (i < 0) return null;
+    const cab = Array.from(hoja[i], t), sku = cab.indexOf('SKU'), cat = cab.indexOf('CATEGORIA'), prov = cab.indexOf('PROVEEDOR'), desc = cab.indexOf('DESCRIPCION'), full = cab.indexOf('ML FULL');
+    const depositos = cab.flatMap((c, j) => /^STOCK /.test(c) && !/TOTAL|MINIMO|FULL/.test(c) ? [j] : []);
+    if (!depositos.length) return null;
+    const r = { cubiertas: [], lusqtoff: [] };
+    hoja.slice(i + 1).forEach(f => {
+        const k = String(f[sku] == null ? '' : f[sku]).trim(); if (!k) return;
+        const tipo = prov >= 0 && /TIENDA TECHNO|LUSQTOFF/.test(t(f[prov])) ? 'lusqtoff' : /RADIAL|TRACTOR|NEUMATIC|CUBIERTA|CONVENCIONAL/.test(t(f[cat])) ? 'cubiertas' : null;
+        if (tipo) r[tipo].push([k, depositos.reduce((s, j) => s + (Number(f[j]) || 0), 0), desc < 0 ? '' : String(f[desc] == null ? '' : f[desc]).trim(), full < 0 ? 0 : Number(f[full]) || 0]);
     });
-    
-    dropZone.addEventListener('dragleave', () => {
-        dropZone.classList.remove('drag-over');
-    });
-    
-    dropZone.addEventListener('drop', (e) => {
-        e.preventDefault();
-        dropZone.classList.remove('drag-over');
-        if (e.dataTransfer.files.length) {
-            fileInput.files = e.dataTransfer.files;
-            handleFileSelectNuevos(fileInput, statusElement, type);
-        }
-    });
-
-    fileInput.addEventListener('change', () => {
-        if (fileInput.files.length === 0) return;
-        handleFileSelectNuevos(fileInput, statusElement, type);
-    });
+    return r;
 }
+async function enviarStock(stockPropio) {
+    const cuerpo = await new Response(new Blob([JSON.stringify({ stockPropio })]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+    const r = await fetch('/api/ml/listas', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/octet-stream' }, body: cuerpo });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || 'No se pudo guardar. Probá de nuevo.');
+    return d;
+}
+async function subirStock(archivos) {
+    if (!archivos.length || fileSysNuevos.disabled) return;
+    fileSysNuevos.disabled = true;
+    const lineas = [], decir = (x) => { statusSysNuevos.innerHTML = [...lineas, ...(x ? [x] : [])].map(t => `<span>${escHoy(t)}</span>`).join(''); };
+    let primera = null;
+    for (const a of archivos) {
+        decir(`Leyendo ${a.name}…`);
+        await new Promise(r => setTimeout(r, 30));
+        try {
+            const wb = (window.__XLSX_READ__ || XLSX).read(new Uint8Array(await a.arrayBuffer()), { type: 'array' });
+            const s = interpretarStock(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' }));
+            const hay = s ? Object.keys(s).filter(k => s[k].length) : [];
+            if (!hay.length) { lineas.push(`${a.name}: no encontré cubiertas ni Lüsqtoff. No se cambió nada.`); continue; }
+            for (const k of hay) {
+                const d = await enviarStock({ lista: k, archivo: a.name, filas: s[k] });
+                lineas.push(`${stockNuevos[k] ? stockNuevos[k].nombre : k}: ${d.guardada.toLocaleString('es-AR')} códigos guardados, ${d.conStock.toLocaleString('es-AR')} con stock.`);
+                primera = primera || k;
+            }
+        } catch (e) { lineas.push(`${a.name}: ${e.message}`); }
+    }
+    if (primera) {
+        document.dispatchEvent(new CustomEvent('stock-propio'));
+        decir('Actualizando…');
+        if (!archivos.length || !stockNuevos[listaNuevos] || !stockNuevos[listaNuevos].subida) listaNuevos = primera;
+        resultsPanelNuevos.classList.add('hidden');
+        await cargarMlNuevos();
+    }
+    decir(); fileSysNuevos.disabled = false; fileSysNuevos.value = '';
+}
+dropZoneSysNuevos.addEventListener('click', () => fileSysNuevos.click());
+fileSysNuevos.addEventListener('click', (e) => e.stopPropagation());
+fileSysNuevos.addEventListener('change', () => subirStock([...fileSysNuevos.files]));
+['dragover', 'dragleave', 'drop'].forEach(t => dropZoneSysNuevos.addEventListener(t, (e) => {
+    e.preventDefault(); dropZoneSysNuevos.classList.toggle('drag-over', t === 'dragover');
+    if (t === 'drop') subirStock([...e.dataTransfer.files]);
+}));
 
-setupDropZoneNuevos(dropZoneSysNuevos, fileSysNuevos, statusSysNuevos, 'sys');
+// Qué lista se revisa y de cuándo es su Excel
+const listasNuevos = document.getElementById('listas-nuevos');
+function elegirListaNuevos() {
+    const de = (k) => mlNuevos.filas.filter(f => (f[4] || 'cubiertas') === k), s = stockNuevos[listaNuevos], otra = Object.keys(stockNuevos).filter(k => k !== listaNuevos);
+    dataMlNuevos = mapaMlNuevos(de(listaNuevos));
+    otrosMlNuevos = new Set([...mlNuevos.otros, ...otra.flatMap(k => de(k).map(f => f[0]))].map(normSkuMl));
+    dataSysNuevos = s && s.subida ? Object.fromEntries(s.filas.map(([k, stock, descripcion, fullStock]) => [k, { stock, descripcion, fullStock }])) : null;
+    const hoy = new Date().toDateString();
+    listasNuevos.innerHTML = Object.values(stockNuevos).map(l => {
+        const d = l.subida && new Date(l.subida), cuando = d && d.toLocaleString('es-AR', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
+        return `<button type="button" data-lista="${l.id}" aria-pressed="${l.id === listaNuevos}"><span>${escHoy(l.nombre)}</span><b>${d ? l.conStock.toLocaleString('es-AR') : '—'}</b><small>${d ? `con stock, Excel del ${cuando}${d.toDateString() === hoy ? '' : ': no es de hoy'}` : 'Falta subir el Excel'}</small></button>`;
+    }).join('');
+    checkReadyNuevos();
+}
+listasNuevos.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-lista]'); if (!b || !mlNuevos || b.dataset.lista === listaNuevos) return;
+    const abierto = !resultsPanelNuevos.classList.contains('hidden');
+    listaNuevos = b.dataset.lista; elegirListaNuevos();
+    listasNuevos.querySelector('[aria-pressed="true"]').focus();
+    if (abierto && dataSysNuevos) { analizarDatosNuevos(); renderTableNuevos(); } else resultsPanelNuevos.classList.add('hidden');
+});
 
 function handleFileSelectNuevos(input, statusElement, type) {
     if (input.files.length === 0) return;
@@ -691,8 +748,6 @@ function handleFileSelectNuevos(input, statusElement, type) {
                 mlArrayBufferNuevos = e.target.result;
                 mlSheetNameNuevos = targetSheetName;
                 descargarPlanillaMl();
-            } else if (type === 'sys') {
-                dataSysNuevos = parseSysNuevos(json.filter((r, i) => i === 0 || !/REPUESTO/i.test(String(r[0]))));   // solo cubiertas
             }
 
             checkReadyNuevos();
@@ -712,13 +767,13 @@ async function cargarMlNuevos() {
         const d = await r.json();
         if (r.status === 401) throw new Error('Conectá Mercado Libre para comparar el stock.');
         if (!r.ok || !d.activa) throw new Error(d.error || 'La actualización diaria no está activada.');
-        if (!d.filas.length) throw new Error('Todavía no hay cubiertas leídas. Se leen en la próxima revisión diaria.');
-        dataMlNuevos = mapaMlNuevos(d.filas);
-        otrosMlNuevos = new Set(d.otros.map(normSkuMl));
+        if (!d.filas.length) throw new Error('Todavía no hay publicaciones leídas. Se leen en la próxima revisión diaria.');
+        mlNuevos = d; stockNuevos = Object.fromEntries(d.stockListas.map(l => [l.id, l]));
+        elegirListaNuevos();
         const cuando = new Date(d.leido).toLocaleString('es-AR', { weekday: 'long', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
-        estadoMlNuevos.textContent = `${d.filas.length.toLocaleString('es-AR')} publicaciones de cubiertas de Mercado Libre. Leídas el ${cuando}`;
+        estadoMlNuevos.textContent = `${d.filas.length.toLocaleString('es-AR')} publicaciones de cubiertas y Lüsqtoff de Mercado Libre. Leídas el ${cuando}`;
     } catch (e) {
-        dataMlNuevos = null;
+        dataMlNuevos = null; mlNuevos = null;
         estadoMlNuevos.textContent = e instanceof TypeError || e instanceof SyntaxError ? 'No se pudo leer el stock de Mercado Libre. Volvé a entrar a esta sección.' : e.message;
     }
     checkReadyNuevos();

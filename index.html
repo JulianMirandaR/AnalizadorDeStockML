@@ -50,6 +50,7 @@
             <button type="button" class="tab-btn active" data-tab="inicio" aria-current="page"><span>Inicio</span></button>
         <div class="nav-grupo">
             <h2>Todos los días</h2>
+            <button type="button" class="tab-btn" data-tab="preguntas"><span>Preguntas</span></button>
             <button type="button" class="tab-btn" data-tab="competencia"><span>Competencia</span></button>
             <button type="button" class="tab-btn" data-tab="nuevos"><span>Auditoría stock</span></button>
         </div>
@@ -125,6 +126,31 @@
                     </table>
                 </div>
                 <button type="button" id="pa-mas" class="sv-boton" hidden>Mostrar 100 más</button>
+            </div>
+        </div>
+
+        <div id="tab-preguntas" class="tab-content">
+            <header class="ini-cabecera">
+                <h1>Preguntas</h1>
+                <p>Las que están sin responder en Mercado Libre. Ninguna se envía sola: la mandás vos con el botón.</p>
+            </header>
+            <div id="pr-aviso" class="ini-aviso" role="status" hidden></div>
+            <div id="pr-contenido" hidden>
+                <div class="pr-barra">
+                    <p id="pr-estado-sonido"></p>
+                    <button type="button" id="pr-probar" class="bot">Probar el sonido</button>
+                    <button type="button" id="pr-sonido" class="bot"></button>
+                </div>
+                <p id="pr-activar" class="ini-aviso" hidden>Las respuestas sugeridas todavía no están activadas. Mientras tanto podés escribirlas vos.</p>
+                <details class="pr-datos">
+                    <summary>Datos fijos del negocio para las respuestas</summary>
+                    <label for="pr-datos">Lo que siempre vale: horarios, retiro, factura, garantía, fecha de las cubiertas. Se tiene en cuenta en cada sugerencia.</label>
+                    <textarea id="pr-datos" rows="5" maxlength="4000"></textarea>
+                    <button type="button" id="pr-guardar" class="bot">Guardar</button> <span id="pr-guardado" role="status"></span>
+                </details>
+                <p id="pr-leido" class="sv-cantidad"></p>
+                <div id="pr-lista"></div>
+                <p id="pr-vacio" class="pr-vacio" hidden>No hay preguntas sin responder.</p>
             </div>
         </div>
 
@@ -831,5 +857,6 @@
     <script src="./publicidad.js"></script>
     <script src="./precios_hoy.js"></script>
     <script src="./corregir_precio.js"></script>
+    <script src="./preguntas.js"></script>
 </body>
 </html>

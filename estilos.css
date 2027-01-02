@@ -1019,3 +1019,35 @@ button.stat-card[aria-pressed="true"] .stat-label { color: inherit; }
 .comp-filters label[hidden],.comp-cuentas[hidden] { display: none; }
 .nav-marca { padding-bottom: 0.9rem; }
 .nav-otro { padding-top: 0.8rem; }
+
+/* Preguntas */
+#tab-preguntas { gap: 1.5rem; }
+#tab-preguntas [hidden] { display: none; }
+#pr-contenido { display: flex; flex-direction: column; gap: 1.1rem; max-width: 860px; }
+.pr-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+.pr-barra p { flex: 1 1 260px; }
+.pr-datos summary { cursor: pointer; font-weight: 600; }
+.pr-datos label { display: block; margin: 0.8rem 0 0.4rem; color: var(--suave); }
+.pr-datos .bot { margin-top: 0.6rem; }
+#pr-lista { display: flex; flex-direction: column; gap: 1.1rem; }
+.pr-tarjeta { padding: 1.2rem; border: 1px solid var(--linea); border-radius: 10px; }
+.pr-cab { display: flex; justify-content: space-between; gap: 1rem; }
+.pr-cab a { color: var(--tinta); }
+.pr-cab small { display: block; margin-top: 0.15rem; }
+.pr-cab small, .pr-cab time, .pr-respuesta, .pr-extra, .pr-vacio { color: var(--suave); font-size: 0.95rem; }
+.pr-cab time { white-space: nowrap; }
+.pr-texto { margin: 0.8rem 0; font-size: 1.2rem; font-weight: 600; line-height: 1.35; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pr-nota { display: flex; flex-direction: column; gap: 0.25rem; margin-bottom: 0.8rem; padding: 0.7rem 0.9rem; border-radius: 8px; line-height: 1.4; overflow-wrap: anywhere; }
+.pr-nota.bien { background: var(--bienf); } .pr-nota.bien b { color: var(--bien); }
+.pr-nota.ojo { background: var(--ojof); } .pr-nota.ojo b { color: var(--ojo); }
+.pr-nota a { color: inherit; }
+.pr-respuesta, .pr-extra { display: block; }
+.pr-extra { margin-top: 0.7rem; }
+#tab-preguntas :is(textarea, .pr-extra input) { display: block; width: 100%; margin-top: 0.3rem; padding: 0.7rem 0.8rem; border: 1px solid var(--linea); border-radius: 6px; background: var(--fondo); color: var(--tinta); font: inherit; font-size: 1.02rem; line-height: 1.45; resize: vertical; }
+#tab-preguntas :is(textarea, .pr-extra input):focus-visible { outline: 2px solid var(--tinta); outline-offset: 1px; }
+.pr-error { margin-top: 0.6rem; color: var(--mal); }
+.pr-botones { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 0.9rem; }
+.pr-botones .bot:disabled { opacity: 0.55; cursor: default; }
+.pr-lista { color: var(--bien); font-weight: 600; }
+.pr-confirmar { text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pr-confirmar p { margin: 0 0 0.8rem; }

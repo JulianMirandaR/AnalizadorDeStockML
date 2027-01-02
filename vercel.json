@@ -1,5 +1,6 @@
 {
   "functions": {
-    "api/ml/competidores.js": { "maxDuration": 60 }
+    "api/ml/competidores.js": { "maxDuration": 60 },
+    "api/ml/sinventas.js": { "maxDuration": 300 }
   }
 }

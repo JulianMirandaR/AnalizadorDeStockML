@@ -1,4 +1,5 @@
 // Lista de publicaciones sin ventas de una cuenta (?cuenta=ID), para la pantalla "Sin ventas".
+// Con ?ver=preguntas atiende la pantalla Preguntas (ver preguntas.js): es la única que acepta POST.
 // Con ?ver=calidad, publicidad, stock o competencia responde esas pantallas (van acá porque Vercel admite hasta 12 archivos en api/).
 const ml = require('../_lib/ml');
 const db = require('../_lib/db');
@@ -9,6 +10,15 @@ const publicidad = require('../_lib/publicidad');
 const competencia = require('../_lib/competencia');
 const costos = require('../_lib/costos');
 const propio = require('../_lib/stock_propio');
+const preguntas = require('../_lib/preguntas');
+
+async function leerBody(req) {
+    if (req.body && typeof req.body === 'object') return req.body;
+    if (typeof req.body === 'string') return JSON.parse(req.body || '{}');
+    const partes = [];
+    for await (const c of req) partes.push(Buffer.from(c));
+    return JSON.parse(Buffer.concat(partes).toString('utf8') || '{}');
+}
 
 // Publicaciones activas para Auditoría stock: cubiertas (auto, camioneta y camión) y Lüsqtoff, con el stock de
 // los Excel guardados. "otros" son los SKU activos en otra categoría, para no decir que falta publicar algo que
@@ -25,6 +35,7 @@ async function stockAuditoria(uid) {
 
 module.exports = async (req, res) => {
     if (!db.activa()) return ml.json(res, 200, { activa: false });
+    if (new URL(req.url, 'http://x').searchParams.get('ver') === 'preguntas') return preguntas.atender(req, res, leerBody);
     const quien = await ml.sesionFirmada(req);
     if (!quien) return ml.json(res, 401, { activa: true, conectado: false });
     const q = new URL(req.url, 'http://x').searchParams, uid = ml.cuentaDe(req, quien);

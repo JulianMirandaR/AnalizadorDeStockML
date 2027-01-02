@@ -31,13 +31,21 @@ const tipos = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
     });
     await costos.guardarLista('etman', 'ejemplo.xlsx', [0, 1, 2, 3].map(k => ['HER' + k, 30000 + k * 6000, 'EJEMPLO', 'HERRAMIENTA']), true);
     await costos.guardarReglas('etman', { factores: [1], extra: 1, marcas: [] });
+    // Preguntas: dos pendientes y otra que entra a los 45 segundos. Claude también es simulado.
+    const preg = (id, mla, text, min) => ({ id, seller_id: 100, item_id: mla, text, status: 'UNANSWERED', date_created: new Date(Date.now() - min * 60000).toISOString() });
+    M.preguntas = [preg(1, 'MLA1', 'Hola, ¿tenés 4 iguales? ¿De qué año son?', 190), preg(2, 'MLA430', 'Buenas, ¿el encastre es de media pulgada?', 12)]; M.permitirRespuestas = true;
+    setTimeout(() => M.preguntas.push(preg(3, 'MLA2', '¿Hacen envíos a Santa Rosa?', 0)), 45000);
+    process.env.ANTHROPIC_API_KEY = 'prueba';
+    require('../api/_lib/preguntas').usarCliente({ beta: { messages: { create: async (p) => { await new Promise(r => setTimeout(r, 1500)); const dot = /4 iguales/.test(JSON.parse(p.messages[0].content).pregunta_del_comprador);
+        return { stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 'u', name: 'proponer_respuesta', input: dot ? { respuesta: '¡Hola! Sí, tenemos stock para las 4 unidades. El DOT es [COMPLETAR DOT] y van las 4 iguales. Podés comprarlas directamente desde la publicación. ¡Saludos!', seguridad: 'a_revisar', motivo: 'La publicación tiene stock, pero no dice la fecha de fabricación.', falta: 'Mirá el DOT en el costado de las cubiertas y fijate si hay 4 iguales.', fuentes: [] }
+            : { respuesta: '¡Hola! El encastre es de 1/2 pulgada, como figura en la ficha del fabricante. Tenemos stock disponible. ¡Saludos!', seguridad: 'confirmado', motivo: 'Figura en la ficha oficial del producto.', falta: '', fuentes: ['https://www.ejemplo.com/ficha'] } }] }; } } } });
     await correr(); M.permitirPrecios = true;
     await db.q(`update corridas set estado = 'error', detalle = '{"error":"ejemplo de falla"}' where uid = 200`);
     http.createServer(async (req, res) => {
         const u = new URL(req.url, 'http://x'), api = u.pathname.match(/^\/api\/ml\/([\w-]+)$/);
         if (u.pathname === '/entrar') { res.setHeader('Set-Cookie', `ml_auth=${db.firmar({ uid: 100, hasta: Date.now() + 1e8 })}; Path=/api/ml; HttpOnly`); res.statusCode = 302; res.setHeader('Location', '/'); return res.end(); }
         if (api) { try { return await require('../api/ml/' + api[1])(req, res); } catch (e) { res.statusCode = 500; return res.end(e.message); } }
-        const f = { '/': 'index.html', '/app.js': 'app.js', '/estilos.css': 'estilos.css', '/costos_ml.js': 'costos_ml.js', '/sinventas.js': 'sinventas.js', '/costos.js': 'costos.js', '/calidad.js': 'calidad.js', '/cuenta.js': 'cuenta.js', '/publicidad.js': 'publicidad.js', '/precios_hoy.js': 'precios_hoy.js', '/corregir_precio.js': 'corregir_precio.js' }[u.pathname];
+        const f = { '/': 'index.html', '/app.js': 'app.js', '/estilos.css': 'estilos.css', '/costos_ml.js': 'costos_ml.js', '/sinventas.js': 'sinventas.js', '/costos.js': 'costos.js', '/calidad.js': 'calidad.js', '/cuenta.js': 'cuenta.js', '/preguntas.js': 'preguntas.js', '/publicidad.js': 'publicidad.js', '/precios_hoy.js': 'precios_hoy.js', '/corregir_precio.js': 'corregir_precio.js' }[u.pathname];
         if (!f) { res.statusCode = 404; return res.end(); }
         res.setHeader('Content-Type', tipos[path.extname(f)] + '; charset=utf-8'); res.end(fs.readFileSync(path.join(raiz, f)));
     }).listen(5179, '127.0.0.1', () => console.log('http://localhost:5179'));

@@ -50,12 +50,22 @@ function mlSimulado() {
             if (M.sinPermiso) return resp(403, { message: 'forbidden' });
             i.price = b.price || b.variations[0].price; return resp(200, i);
         }
+        if (op.method === 'POST' && p === '/answers' && M.permitirRespuestas) {
+            const b = JSON.parse(op.body), x = (M.preguntas || []).find(y => y.id === b.question_id); M.respuestas = (M.respuestas || []).concat(b);
+            Object.assign(x, { status: 'ANSWERED', answer: { text: b.text } }); return resp(200, x);
+        }
         if (op.method && op.method !== 'GET') throw new Error('ESCRITURA A ML: ' + p);
         M.pedidos.push(p);
         const uid = Number(String(op.headers.Authorization).split('at-')[1]);
         for (const k of Object.keys(M.fallas)) if (p.includes(k) && M.fallas[k].veces-- > 0) return resp(M.fallas[k].estado, {});
         let m;
         if (p === '/users/me') return resp(200, { id: uid, nickname: 'CUENTA' + uid });
+        if (p === '/questions/search') {
+            const l = (M.preguntas || []).filter(x => x.status === q.get('status') && (q.get('item') ? x.item_id === q.get('item') : String(x.seller_id) === q.get('seller_id'))).sort((a, b) => b.id - a.id);
+            return resp(200, { total: l.length, questions: l });
+        }
+        if ((m = p.match(/^\/questions\/(\d+)$/))) { const x = (M.preguntas || []).find(y => String(y.id) === m[1]); return x ? resp(200, x) : resp(404, {}); }
+        if ((m = p.match(/^\/items\/(\w+)\/description$/))) return resp(200, { plain_text: 'Descripción de ' + m[1] });
         if (p.endsWith('/items/search')) {
             const ids = Object.values(M.items).filter(i => i.uid === uid && i.status === 'active' && (q.get('catalog_listing') !== 'true' || i.cat)).map(i => i.id);
             const desde = Number(q.get('scroll_id') || 0);

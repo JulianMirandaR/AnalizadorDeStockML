@@ -103,8 +103,8 @@ test('SKU de otro producto: compara camión, modelo, hoja, medida y pieza, y sol
     assert.match(d('Articulacion Axial Precap', 'etman', 'PARRILLA DE SUSPENSION CTC'), /axial y tu lista parrilla/); assert.equal(d('Bomba De Embrague Silent', 'etman', 'CILINDRO DE EMBRAGUE'), null); assert.equal(d('Óptica Vic', 'etman', 'ILUMINACION'), null);
 });
 test('SKU de otro producto: grupo propio, código hermano y confirmación de la persona', () => {
-    const l = [lista('asicha', [['MB10.01', 100, '', '1* MB AXOR'], ['MB10.05', 100, '', '5* MB AXOR']])], p = pub('MB10.01', 'Elástico 5ta Hoja Mercedes Axor', 200);
-    const [x] = C.cruzar([p], l); assert.equal(x.sugerido, 'MB10.05: 5* MB AXOR'); assert.equal(C.grupoDe(200, x, null), 'otro');
+    const l = [lista('asicha', [['MB10.01', 100, '', '1* MB AXOR (MB10.01)'], ['MB10.05', 100, '', '5* MB AXOR (MB10.05)']])], p = pub('MB10.01', 'Elástico 5ta Hoja Mercedes Axor', 200);
+    const [x] = C.cruzar([p], l); assert.equal(x.sugerido, 'MB10.05 (5* MB AXOR), cuesta $ 100'); assert.equal(C.grupoDe(200, x, null), 'otro');
     const [y] = C.cruzar([p], l, { M: { cant: 1, unidad: null } }); assert.equal(y.otro, false); assert.equal(y.duda, null); assert.notEqual(C.grupoDe(200, y, { queda: 50 }), 'otro');
     assert.equal(C.cruzar([pub('MB10.01', 'Elástico 3ra Hoja Mercedes Axor', 200)], l)[0].sugerido, null);
 });

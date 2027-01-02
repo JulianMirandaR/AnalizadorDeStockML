@@ -80,7 +80,7 @@
         $('co-ayuda').hidden = grupo !== 'otro';
         $('co-filas').innerHTML = l.slice(0, visibles).map(f => `<tr>
             <td class="sv-prod"><a href="${esc(link(f))}" target="_blank" rel="noopener">${esc(f.titulo || f.mla)}</a><small>${esc(f.sku || 'Sin SKU')} · ${esc(f.mla)}</small></td>
-            <td class="co-prov">${f.falta ? `<span class="sv-tenue">${esc(f.falta)}</span>` : `${esc(nombreProv(f.prov))}<small>${esc(f.detalle)}</small>`}${f.duda ? `<small class="co-duda">${esc(f.duda)}</small>` : ''}${f.sugerido ? `<small>¿Será ${esc(f.sugerido)}?</small>` : ''}${f.otro ? `<button type="button" class="co-corregir" data-mismo="${esc(f.mla)}">Es el mismo producto</button>` : ''}</td>
+            <td class="co-prov">${f.falta ? `<span class="sv-tenue">${esc(f.falta)}</span>` : `${esc(nombreProv(f.prov))}<small>${esc(f.detalle)}</small>`}${f.duda ? `<small class="co-duda">${esc(f.duda)}</small>` : ''}${f.sugerido ? `<small class="co-sugerido">Código que coincide con el título: <b>${esc(f.sugerido.split('. Ojo')[0]).replace(/\$ /g, '$\u00a0')}</b></small>${f.sugerido.includes('. Ojo') ? '<small class="co-duda">Ojo: cuesta más que tu precio</small>' : ''}` : f.otro ? '<small>No encontré un código claro para este título en tus listas.</small>' : ''}${f.otro ? `<button type="button" class="co-corregir" data-mismo="${esc(f.mla)}">Es el mismo producto</button>` : ''}</td>
             <td class="sv-num">${plata(f.costo)}${f.cant > 1 ? `<small>${n(f.cant)} × ${plata(f.unidad)}</small>` : ''}${f.manual ? '<small>Corregido por vos</small>' : ''}<button type="button" class="co-corregir" data-corregir="${esc(f.mla)}" aria-label="Corregir el costo de ${esc(f.titulo || f.mla)}">Corregir</button></td>
             <td class="sv-num">${plata(f.precio)}</td>
             <td class="sv-num">${plata(f.cargos)}${detalleCargos(f)}</td>
@@ -219,7 +219,7 @@
     function excel() {
         const ws = XLSX.utils.json_to_sheet(ordenar(filtradas()).map(f => ({
             SKU: f.sku || '', Publicación: f.mla, Título: f.titulo, Estado: GRUPOS[f.grupo][0], Proveedor: f.falta || nombreProv(f.prov), 'Producto del proveedor': f.detalle || '',
-            'A revisar': f.duda || '', 'Puede ser': f.sugerido || '', 'Costo unitario c/IVA': f.unidad ?? '', Cantidad: f.cant ?? '', 'Costo total c/IVA': f.costo ?? '', 'Precio ML': f.precio ?? '', 'Comisión %': f.comision == null ? '' : +(f.comision * 100).toFixed(2), 'Cuotas %': f.cuotas == null ? '' : +(f.cuotas * 100).toFixed(2), Envío: f.envio ?? '', 'Total de cargos': f.cargos ?? '', 'Te queda': f.queda ?? '', '% del precio': f.queda == null ? '' : +(f.queda / f.precio * 100).toFixed(1), 'Precio para no perder': f.minimo ?? '', Stock: f.stock, Link: link(f)
+            'A revisar': f.duda || '', 'Código que coincide con el título': f.sugerido || '', 'Costo unitario c/IVA': f.unidad ?? '', Cantidad: f.cant ?? '', 'Costo total c/IVA': f.costo ?? '', 'Precio ML': f.precio ?? '', 'Comisión %': f.comision == null ? '' : +(f.comision * 100).toFixed(2), 'Cuotas %': f.cuotas == null ? '' : +(f.cuotas * 100).toFixed(2), Envío: f.envio ?? '', 'Total de cargos': f.cargos ?? '', 'Te queda': f.queda ?? '', '% del precio': f.queda == null ? '' : +(f.queda / f.precio * 100).toFixed(1), 'Precio para no perder': f.minimo ?? '', Stock: f.stock, Link: link(f)
         })));
         ws['!cols'] = [20, 16, 55, 22, 20, 45, 45, 45, 18, 10, 18, 14, 12, 10, 12, 14, 14, 12, 20, 8, 55].map(wch => ({ wch }));
         const wb = XLSX.utils.book_new();

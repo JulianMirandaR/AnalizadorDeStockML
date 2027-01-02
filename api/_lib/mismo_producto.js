@@ -17,7 +17,7 @@ const PIEZAS = { 'parrilla': /PARRILLA|\bBRAZO\b/, 'axial': /\bAXIAL|PRECAP/, 'a
 const nombres = (tabla, t) => Object.keys(tabla).filter(k => tabla[k].test(t));
 const choca = (tabla, a, b) => { const x = nombres(tabla, a), y = nombres(tabla, b); return x.length && y.length && !x.some(k => y.includes(k)) ? [x[0], y[0]] : null; };
 
-// null, o { texto, hoja } (hoja: la que pide el título, cuando lo único distinto es eso)
+// null, o { texto }
 function diferencia(titulo, prov, detalle) {
     const t = limpiar(titulo), d = limpiar(detalle).replace(/\([A-Z0-9.]+\)\s*$/, '');
     if (prov === 'stock') { const a = medida(t), b = medida(d); return a && b && a !== b ? { texto: `El título dice ${a} y tu lista ${b}` } : null; }
@@ -25,7 +25,7 @@ function diferencia(titulo, prov, detalle) {
     if (prov !== 'asicha') return null;
     const c = choca(CAMIONES, t, d) || choca(MODELOS, t, d), a = hojaTitulo(t), b = hojaLista(d);
     if (c) return { texto: `El título dice ${c[0]} y tu lista ${c[1]}` };
-    if (a && b && a !== b) return { texto: `El título dice hoja ${a} y tu lista hoja ${b}`, hoja: a };
+    if (a && b && a !== b) return { texto: `El título dice hoja ${a} y tu lista hoja ${b}` };
     if (b && /\bCOMPLETO\b/.test(t)) return { texto: `El título dice completo y tu lista es solo la hoja ${b}` };
     return null;
 }
@@ -37,4 +37,4 @@ function mismoProducto(titulo, prov, detalle) {
     const palabra = limpiar(detalle).match(/[A-Z]{4,}/);
     return !!palabra && limpiar(titulo).includes(palabra[0].replace(/E?S$/, ''));
 }
-module.exports = { medida, hojaLista, diferencia, mismoProducto };
+module.exports = { limpiar, medida, hojaTitulo, hojaLista, CAMIONES, MODELOS, PIEZAS, nombres, diferencia, mismoProducto };

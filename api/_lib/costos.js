@@ -3,7 +3,8 @@
 const db = require('./db');
 
 const IVA = 1.21;
-const { medida, hojaLista, diferencia, mismoProducto } = require('./mismo_producto');
+const { medida, diferencia, mismoProducto } = require('./mismo_producto');
+const { sugerir } = require('./sugerir_sku');
 
 const POCO = 0.1; // menos de esta parte del precio se considera poca ganancia
 // Fracción del precio que se va en impuestos retenidos y en cupones que paga el vendedor. Se cambia en la pantalla.
@@ -98,10 +99,14 @@ function cruzar(pubs, listas, correcciones = {}) {
         const fila = elegir(r, m && m[1]);
         return fila ? { prov: 'etman', fila } : { falta: 'Código repetido' };
     };
-    // Si lo único distinto es la hoja, puede ser el código hermano: MB1190.01 → MB1190.05
-    const otraHoja = (codigo, { hoja }) => {
-        const k = String(codigo).replace(/\d{2}$/, hoja.padStart(2, '0')), f = k !== codigo && ind.asicha && (ind.asicha.get(clave(k)) || []).find(x => hojaLista(x[3]) === hoja);
-        return f ? `${k}: ${f[3]}` : null;
+    // Listas preparadas para buscar el código que corresponde al título; se arman solo si hacen falta
+    const catalogos = {}, preparar = (prov, l) => l.map(f => ({ codigo: f[0], detalle: f[3] || '', costo: costoDe(prov, f, reglas[prov]) })).filter(f => f.costo > 0);
+    const catalogo = (prov) => catalogos[prov] = catalogos[prov] || preparar(prov, listas.find(l => l.proveedor === prov).filas
+        // Asicha repite cada producto con su código interno: se sugiere el que se usa como SKU, que va entre paréntesis
+        .filter(f => prov !== 'asicha' || String(f[3]).toUpperCase().includes(`(${String(f[0]).toUpperCase()})`)));
+    const buscarSku = (p, prov, codigo) => {
+        const m = conPrefijo(codigo);
+        return sugerir(p, prov, prov === 'etman' ? [] : catalogo(prov), prov === 'etman' ? preparar(prov, ind.etman.get(clave(m ? m[2] : codigo)) || []) : []);
     };
     const calcular = (p, fija) => {
         if (!p.sku) return { falta: 'Sin SKU' };
@@ -117,7 +122,7 @@ function cruzar(pubs, listas, correcciones = {}) {
         const detalle = r[0].fila[3] || '', par = /\bkit\b/i.test(p.titulo) && DE_A_PARES.test(sinTildes(detalle)) ? 2 : 1;
         const cant = fija || s.cant || (armado ? 1 : Math.max(unidadesTitulo(p.titulo), par)), costo = Math.round(suma * cant);
         const otro = fija ? null : diferencia(p.titulo, r[0].prov, detalle);
-        return { prov: r[0].prov, detalle, unidad: Math.round(suma), cant, costo, otro: !!otro, sugerido: otro && otro.hoja ? otraHoja(partes[0], otro) : null, duda: fija ? null : otro ? otro.texto : dudaDe(p, r[0].prov, detalle, costo, cant === 1 && !s.cant && !armado) };
+        return { prov: r[0].prov, detalle, unidad: Math.round(suma), cant, costo, otro: !!otro, sugerido: otro ? buscarSku(p, r[0].prov, partes[0]) : null, duda: fija ? null : otro ? otro.texto : dudaDe(p, r[0].prov, detalle, costo, cant === 1 && !s.cant && !armado) };
     };
     return pubs.map(p => {
         const c = Object.hasOwn(correcciones, p.mla) ? correcciones[p.mla] : null;

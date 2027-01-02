@@ -19,6 +19,7 @@
     };
     let filas = [], grupo = '', visibles = POR_PAGINA, cargada = false;
     const link = (f) => `https://articulo.mercadolibre.com.ar/${f.mla.replace(/^MLA/, 'MLA-')}`;
+    const editar = (f) => `https://www.mercadolibre.com.ar/publicaciones/${f.mla}/modificar`;
     // Promociones y cuotas salen de la ganancia: no se aconsejan donde ya queda poco o nada
     const noConviene = (f, k) => (k === 'promo' || k === 'cuotas') && f.queda != null && f.queda < f.precio * POCO;
     const conviene = (f) => (f.faltan || []).filter(k => !noConviene(f, k));
@@ -55,7 +56,7 @@
         $('ca-filas').innerHTML = l.slice(0, visibles).map(f => `<tr>
             <td class="sv-prod"><a href="${esc(link(f))}" target="_blank" rel="noopener">${esc(f.titulo || f.mla)}</a><small>${esc(f.sku || 'Sin SKU')} · ${esc(f.mla)}</small></td>
             <td class="sv-num${f.calidad != null && f.calidad < BAJO ? ' co-mal' : ''}">${f.calidad == null ? '—' : n(f.calidad)}</td>
-            <td class="sv-hacer">${lista(f)}</td>
+            <td class="sv-hacer">${lista(f)}<a class="ca-ir" href="${esc(editar(f))}" target="_blank" rel="noopener" aria-label="Modificar ${esc(f.mla)} en Mercado Libre (se abre en otra pestaña)">Modificar en Mercado Libre</a></td>
             <td class="sv-num">${n(f.vendidas)}</td>
             <td class="sv-num">${f.visitas == null ? '—' : n(f.visitas)}</td>
             <td class="sv-num${f.queda < 0 ? ' co-mal' : ''}">${plata(f.queda)}</td>
@@ -90,9 +91,9 @@
         const ws = XLSX.utils.json_to_sheet(ordenar(filtradas()).map(f => ({
             SKU: f.sku || '', Publicación: f.mla, Título: f.titulo, Puntaje: f.calidad ?? '', 'Qué mejorar': conviene(f).map(k => MEJORAS[k][2]).join('; '),
             'Pide ML, pero no conviene': (f.faltan || []).filter(k => noConviene(f, k)).map(k => MEJORAS[k][2]).join('; '),
-            'Vendidas 90 días': f.vendidas, 'Visitas 30 días': f.visitas ?? '', Precio: f.precio, 'Te queda': f.queda ?? '', Stock: f.stock, Link: link(f)
+            'Vendidas 90 días': f.vendidas, 'Visitas 30 días': f.visitas ?? '', Precio: f.precio, 'Te queda': f.queda ?? '', Stock: f.stock, Link: link(f), Modificar: editar(f)
         })));
-        ws['!cols'] = [20, 16, 55, 10, 70, 40, 14, 14, 14, 14, 8, 55].map(wch => ({ wch }));
+        ws['!cols'] = [20, 16, 55, 10, 70, 40, 14, 14, 14, 14, 8, 55, 62].map(wch => ({ wch }));
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, 'Calidad');
         XLSX.writeFile(wb, `Calidad_ML_${new Date().toLocaleDateString('sv-SE')}.xlsx`);

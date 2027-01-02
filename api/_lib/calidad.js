@@ -17,6 +17,10 @@ const MEJORAS = {
 const deRegla = new Map(Object.entries(MEJORAS).flatMap(([k, l]) => l.map(r => [r, k])));
 const agrupar = (reglas) => { const s = new Set((reglas || []).map(r => deRegla.get(r) || 'otra')); return [...Object.keys(MEJORAS), 'otra'].filter(k => s.has(k)); };
 
+// ML puede tardar semanas en volver a evaluar las fotos: si ya tiene las que pide, no se aconseja agregar
+const FOTOS_MINIMO = 3;
+const faltantes = (reglas, fotos) => agrupar(reglas).filter(k => k !== 'fotos' || fotos == null || fotos < FOTOS_MINIMO);
+
 // Reglas pendientes de la respuesta de ML
 function pendientes(d) {
     const s = new Set();
@@ -28,7 +32,7 @@ const CAMPOS = ['mla', 'sku', 'titulo', 'precio', 'stock', 'calidad', 'faltan', 
 async function listar(uid) {
     await costos.preparar();
     const [filas, c] = await Promise.all([
-        db.q(`select p.mla, p.calidad, p.mejoras, p.visitas30 as visitas, coalesce(v.u, 0)::int as vendidas
+        db.q(`select p.mla, p.calidad, p.mejoras, p.fotos, p.visitas30 as visitas, coalesce(v.u, 0)::int as vendidas
             from publicaciones p left join (select mla, sum(unidades) as u from ventas where estado <> 'cancelled' and fecha > now() - interval '90 days' group by mla) v on v.mla = p.mla
             where p.uid = $1 and p.estado = 'active'`, [uid]),
         costos.listar(uid)
@@ -38,10 +42,10 @@ async function listar(uid) {
         const x = Object.fromEntries(c.campos.map((k, i) => [k, v[i]])), f = porMla.get(x.mla) || {};
         // Con un costo dudoso la ganancia no sirve para aconsejar
         const queda = x.grupo === 'dudoso' ? null : x.queda;
-        const o = { ...x, calidad: f.calidad, faltan: f.calidad == null ? null : agrupar(f.mejoras), visitas: f.visitas, vendidas: f.vendidas || 0, queda };
+        const o = { ...x, calidad: f.calidad, faltan: f.calidad == null ? null : faltantes(f.mejoras, f.fotos), visitas: f.visitas, vendidas: f.vendidas || 0, queda };
         return CAMPOS.map(k => o[k] == null ? null : o[k]);
     });
     return { campos: CAMPOS, filas: lista };
 }
 
-module.exports = { listar, pendientes, agrupar, MEJORAS };
+module.exports = { listar, pendientes, agrupar, faltantes, MEJORAS };

@@ -1,4 +1,4 @@
-// Pantalla "Preguntas": las que están sin responder en Mercado Libre, con una respuesta sugerida. Se consultan solas
+// Pantalla "Preguntas": las que están sin responder en Mercado Libre, con una respuesta sugerida por Claude. Se consultan solas
 // mientras la página está abierta, en cualquier sección, y suena un aviso cuando entra una nueva. Envía solo con el botón.
 (function () {
     const $ = (id) => document.getElementById(id), CADA = 20000, MAX = 2000;

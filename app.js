@@ -3477,6 +3477,10 @@ btnDownloadRestock.addEventListener('click', () => {
                 return `<span class="status-badge bg-danger">No conviene</span>
                     <div class="comp-sub">Para ganarle habría que ir a ${fmt$(ev.objetivo)}: recibiríamos ${fmt$(ev.recibObjetivo)} neto, ${fmt$(-ev.margenObjetivo)} menos que el costo. Lo mínimo sin perder es ${fmt$(ev.piso)}</div>`;
             case 'ganamos':
+                if (ev.margen < 0) return `<span class="status-badge bg-danger">Subir a ${fmt$(Math.ceil(ev.piso))}</span>
+                    <div class="comp-sub">Dejás de perder y seguís siendo el más barato: el siguiente está a ${fmt$(ev.rival.precio)}</div>`;
+                if (ev.podriaSubir >= it.precio * (1 + PRECIOS_HOY.subaMinima) && !(it.ganaCatalogo && it.ganaCatalogo.gana)) return `<span class="status-badge bg-success">Podés subir a ${fmt$(Math.floor(ev.podriaSubir))}</span>
+                    <div class="comp-sub">Seguís siendo el más barato: el siguiente está a ${fmt$(ev.rival.precio)}</div>`;
                 return `<span class="status-badge bg-warning">Ya somos más baratos</span>
                     <div class="comp-sub">Por ${fmt$(ev.rival.precio - it.precio)}${ev.podriaSubir ? `. Se podría subir hasta ${fmt$(ev.podriaSubir)} y seguir siendo los más baratos${it.ganaCatalogo && it.ganaCatalogo.gana ? '; ojo, podrías dejar de ganar el catálogo' : ''}` : ''}</div>`;
             case 'sincosto': return `<span class="status-badge bg-info">Sin costo</span><div class="comp-sub">${it.duda ? 'El costo es dudoso: revisalo en Costos' : it.costoIva === null ? 'Falta el costo: cargalo en Costos' : 'El SKU no está en el stock del sistema'}</div>`;

@@ -1008,3 +1008,7 @@ button.stat-card[aria-pressed="true"] .stat-label { color: inherit; }
 .aud-carga { max-width: 760px; }
 .aud-progreso span { display: block; }
 .aud-progreso:not(:empty) { margin-top: 0.8rem; }
+.nav-otro { margin-top: auto; padding: 1.5rem 0.2rem 0; border: 0; background: none; color: var(--suave); font: inherit; font-size: 0.95rem; text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.nav-otro:hover { color: var(--tinta); }
+.nav-otro + .nav-tema { margin-top: 0; padding-top: 0.8rem; }
+.co-reglas .swal2-validation-message { background: none; color: var(--ojo); font-size: 0.95rem; }

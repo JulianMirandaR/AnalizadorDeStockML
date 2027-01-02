@@ -6,7 +6,7 @@ const cuentas = require('../_lib/cuentas');
 
 module.exports = async (req, res) => {
     if (!db.activa()) return ml.json(res, 200, { activa: false });
-    if (!ml.sesionFirmada(req)) return ml.json(res, 401, { activa: true, conectado: false });
+    if (!await ml.sesionFirmada(req)) return ml.json(res, 401, { activa: true, conectado: false });
     try {
         await db.asegurarEsquema();
         const salida = [];

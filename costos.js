@@ -92,7 +92,7 @@
     }
     function avisar(texto, conectar) {
         $('co-contenido').hidden = true; $('co-aviso').hidden = false;
-        $('co-aviso').innerHTML = `<span>${esc(texto)}</span>${conectar ? '<button type="button">Conectar Mercado Libre</button>' : ''}`;
+        $('co-aviso').innerHTML = `<span>${esc(texto)}</span>${conectar ? '<button type="button">Conectar Mercado Libre</button><button type="button" data-otro-navegador>Entrar con un código</button>' : ''}`;
         if (conectar) $('co-aviso').querySelector('button').addEventListener('click', () => { if (!window.open('/api/ml/login', 'ml-login', 'width=620,height=760')) location.href = '/api/ml/login'; });
     }
     async function cargar(uid, callado) {

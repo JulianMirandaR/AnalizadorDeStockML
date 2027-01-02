@@ -37,7 +37,8 @@ module.exports = async (req, res) => {
             if (!cuentas.permitida(t.user_id)) return pagina(res, false, `La cuenta ${nick} (ID ${t.user_id}) no está habilitada. Agregá ese ID a ML_CUENTAS en Vercel y volvé a conectar.`);
             await cuentas.guardar(t, nick);
             // Si ya había otra cuenta abierta en este navegador, se suma sin reemplazarla.
-            if (!ml.sesionFirmada(req)) ml.guardarSesionFirmada(req, res, t.user_id);
+            const previa = await ml.sesionFirmada(req);
+            if (!previa || previa.acceso) ml.guardarSesionFirmada(req, res, t.user_id);
             return pagina(res, true);
         }
         ml.guardarSesion(req, res, ml.sesionDeToken(t, { nick }));

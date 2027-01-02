@@ -68,6 +68,49 @@ document.querySelectorAll('[data-tema-a]').forEach(b => b.addEventListener('clic
 }));
 elegirTema(document.documentElement.dataset.tema === 'oscuro' ? 'oscuro' : 'claro');
 
+// Usar la app en otro navegador: el que ya está conectado muestra un código y el otro lo escribe
+async function pedirAcceso(datos) {
+    const r = await fetch('/api/ml/status', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(datos) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || 'No se pudo completar. Probá de nuevo.');
+    return d;
+}
+async function otroNavegador() {
+    let st;
+    try { st = await (await fetch('/api/ml/status', { credentials: 'same-origin', cache: 'no-store' })).json(); } catch (e) { return Swal.fire('No se pudo conectar', 'Revisá la conexión y probá de nuevo.', 'error'); }
+    const base = { customClass: { popup: 'co-reglas' }, showCancelButton: true, cancelButtonText: 'Cerrar' };
+    if (st.conectado && st.conCodigo) {
+        const s = await Swal.fire({ ...base, title: 'Este navegador entró con un código', html: '<p>Para habilitar otro más, hacelo desde el navegador que tiene la cuenta principal.</p>', confirmButtonText: 'Salir de la app acá' });
+        if (s.isConfirmed) { await fetch('/api/ml/logout', { method: 'POST', credentials: 'same-origin' }); location.reload(); }
+        return;
+    }
+    if (st.conectado) {
+        const s = await Swal.fire({ ...base, title: 'Usar en otro navegador', confirmButtonText: 'Crear código',
+            html: '<p>Te doy un código para entrar desde otro navegador, sin la cuenta principal de Mercado Libre. Quien entre ve todo y puede cambiar precios, igual que acá.</p>' });
+        if (!s.isConfirmed) return;
+        try {
+            const d = await pedirAcceso({ accion: 'crear' }), l = d.navegadores;
+            const q = await Swal.fire({ ...base, title: d.codigo, showConfirmButton: false, showDenyButton: l.length > 0, denyButtonText: 'Quitar acceso a los habilitados',
+                html: `<p>En el otro navegador abrí <b>${escHoy(location.host)}</b>, tocá «Entrar con un código» y escribilo. Sirve una sola vez y vence en ${d.minutos} minutos.</p>${l.length ? `<p>Ya habilitados: ${l.map(x => `${escHoy(x.nombre)} (${new Date(x.creado).toLocaleDateString('es-AR', { day: 'numeric', month: 'numeric' })})`).join(', ')}.</p>` : ''}` });
+            if (!q.isDenied) return;
+            const n = (await pedirAcceso({ accion: 'quitar' })).quitados;
+            await Swal.fire('Acceso quitado', `${n === 1 ? 'Se quitó 1 navegador' : `Se quitaron ${n} navegadores`}. El código que estaba en pantalla tampoco sirve.`, 'success');
+        } catch (e) { Swal.fire('No se pudo completar', escHoy(e.message), 'error'); }
+        return;
+    }
+    const s = await Swal.fire({ ...base, title: 'Entrar con un código', confirmButtonText: 'Entrar', cancelButtonText: 'Cancelar', focusConfirm: false,
+        html: '<p>En el navegador que ya está conectado, tocá «Usar en otro navegador» (abajo en el menú) y creá el código.</p><label for="acc-codigo">Código</label><input id="acc-codigo" class="swal2-input" placeholder="ABCD-2345" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false">',
+        didOpen: () => { const i = document.getElementById('acc-codigo'); i.focus(); i.addEventListener('keydown', e => { if (e.key === 'Enter') Swal.clickConfirm(); }); },
+        showLoaderOnConfirm: true,
+        preConfirm: async () => {
+            const codigo = document.getElementById('acc-codigo').value;
+            if (codigo.replace(/[^a-z0-9]/gi, '').length !== 8) return Swal.showValidationMessage('El código tiene 8 letras o números');
+            try { return await pedirAcceso({ accion: 'canjear', codigo }); } catch (e) { Swal.showValidationMessage(e.message); }
+        } });
+    if (s.isConfirmed) location.reload();
+}
+document.addEventListener('click', (e) => { if (e.target.closest('[data-otro-navegador]')) otroNavegador(); });
+
 // Cantidad para revisar al lado de una sección del menú
 function avisarEnMenu(tab, cantidad) {
     const b = document.querySelector(`.tab-btn[data-tab="${tab}"]`); let s = b.querySelector('.nav-num');
@@ -158,7 +201,7 @@ function avisarEnMenu(tab, cantidad) {
         if (!d.activa) return;
         caja.hidden = false;
         if (r.status === 401) {
-            caja.innerHTML = '<div class="ini-aviso"><span>Conectá Mercado Libre para ver el resumen de cada mañana.</span><button type="button">Conectar Mercado Libre</button></div>';
+            caja.innerHTML = '<div class="ini-aviso"><span>Conectá Mercado Libre para ver el resumen de cada mañana.</span><button type="button">Conectar Mercado Libre</button><button type="button" data-otro-navegador>Entrar con un código</button></div>';
             caja.querySelector('button').addEventListener('click', () => { if (!window.open('/api/ml/login', 'ml-login', 'width=620,height=760')) location.href = '/api/ml/login'; });
             return;
         }

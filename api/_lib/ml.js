@@ -5,6 +5,7 @@
 const crypto = require('crypto');
 const db = require('./db');
 const cuentas = require('./cuentas');
+const accesos = require('./accesos');
 
 const API = 'https://api.mercadolibre.com';
 const AUTH_URL = 'https://auth.mercadolibre.com.ar/authorization';
@@ -48,13 +49,15 @@ function leerSesion(req) {
 function guardarSesion(req, res, s) {
     agregarCookie(res, cookie(req, COOKIE, Buffer.from(JSON.stringify(s)).toString('base64url'), MAX_AGE));
 }
-// Con base de datos: qué cuenta (permitida) inició sesión en este navegador
-function sesionFirmada(req) {
+// Con base de datos: qué cuenta (permitida) inició sesión en este navegador.
+// Los que entraron con un código llevan "acceso", que se puede quitar (ver accesos.js).
+async function sesionFirmada(req) {
     const s = db.verificar(leerCookies(req)[COOKIE]);
-    return s && cuentas.permitida(s.uid) ? s : null;
+    if (!s || !cuentas.permitida(s.uid)) return null;
+    return !s.acceso || await accesos.vigente(s.acceso, s.uid) ? s : null;
 }
-function guardarSesionFirmada(req, res, uid) {
-    agregarCookie(res, cookie(req, COOKIE, db.firmar({ uid, hasta: Date.now() + MAX_AGE * 1000 }), MAX_AGE));
+function guardarSesionFirmada(req, res, uid, acceso) {
+    agregarCookie(res, cookie(req, COOKIE, db.firmar({ uid, ...(acceso ? { acceso } : {}), hasta: Date.now() + MAX_AGE * 1000 }), MAX_AGE));
 }
 function borrarSesion(req, res) {
     agregarCookie(res, cookie(req, COOKIE, '', 0));
@@ -82,7 +85,7 @@ const sesionDeToken = (t, extra) => ({
 // Devuelve una sesión con access token vigente (lo renueva si venció) o null si no hay login.
 async function sesionValida(req, res) {
     if (db.activa()) {
-        const quien = sesionFirmada(req);
+        const quien = await sesionFirmada(req);
         if (!quien) return null;
         try { return await cuentas.sesionDe(quien.uid, pedirToken); } catch (e) {
             console.warn('No se pudo renovar el token de ML:', e.status || '', e.message);

@@ -21,7 +21,7 @@ async function leerCuerpo(req) {
 
 module.exports = async (req, res) => {
     if (!db.activa()) return ml.json(res, 200, { activa: false });
-    const quien = ml.sesionFirmada(req);
+    const quien = await ml.sesionFirmada(req);
     if (!quien) return ml.json(res, 401, { activa: true, conectado: false, error: 'Conectá Mercado Libre para continuar.' });
     if (!cuentas.permitida(quien.uid)) return ml.json(res, 403, { error: 'Esa cuenta no está habilitada.' });
     const fallo = (e) => { if (!e.validacion) throw e; return ml.json(res, e.estado || 400, { error: e.message }); };

@@ -25,7 +25,7 @@ async function stockAuditoria(uid) {
 
 module.exports = async (req, res) => {
     if (!db.activa()) return ml.json(res, 200, { activa: false });
-    const quien = ml.sesionFirmada(req);
+    const quien = await ml.sesionFirmada(req);
     if (!quien) return ml.json(res, 401, { activa: true, conectado: false });
     const q = new URL(req.url, 'http://x').searchParams, uid = q.get('cuenta') || String(quien.uid);
     if (!cuentas.permitida(uid)) return ml.json(res, 403, { error: 'Esa cuenta no está habilitada.' });

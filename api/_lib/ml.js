@@ -56,6 +56,12 @@ async function sesionFirmada(req) {
     if (!s || !cuentas.permitida(s.uid)) return null;
     return !s.acceso || await accesos.vigente(s.acceso, s.uid) ? s : null;
 }
+// Con qué cuenta trabaja este pedido: la elegida en el selector (cada pedido la manda en X-Cuenta) o, si no dice,
+// la que inició sesión. Devuelve null si no está habilitada: nunca se pasa en silencio a otra.
+function cuentaDe(req, quien) {
+    const uid = new URL(req.url || '/', 'http://x').searchParams.get('cuenta') || (req.headers && req.headers['x-cuenta']) || String(quien.uid);
+    return cuentas.permitida(uid) ? String(uid) : null;
+}
 function guardarSesionFirmada(req, res, uid, acceso) {
     agregarCookie(res, cookie(req, COOKIE, db.firmar({ uid, ...(acceso ? { acceso } : {}), hasta: Date.now() + MAX_AGE * 1000 }), MAX_AGE));
 }
@@ -86,8 +92,9 @@ const sesionDeToken = (t, extra) => ({
 async function sesionValida(req, res) {
     if (db.activa()) {
         const quien = await sesionFirmada(req);
-        if (!quien) return null;
-        try { return await cuentas.sesionDe(quien.uid, pedirToken); } catch (e) {
+        const uid = quien && cuentaDe(req, quien);
+        if (!uid) return null;
+        try { return await cuentas.sesionDe(uid, pedirToken); } catch (e) {
             console.warn('No se pudo renovar el token de ML:', e.status || '', e.message);
             return null;
         }
@@ -152,5 +159,5 @@ const nuevoState = () => crypto.randomBytes(16).toString('hex');
 
 module.exports = {
     API, AUTH_URL, COOKIE, STATE_COOKIE, CLIENT_ID, configurado, redirectUri, leerCookies, cookie, agregarCookie,
-    leerSesion, guardarSesion, borrarSesion, sesionFirmada, guardarSesionFirmada, pedirToken, sesionDeToken, sesionValida, mlGet, mapLimit, itemsUnoAUno, json, nuevoState
+    leerSesion, guardarSesion, borrarSesion, sesionFirmada, cuentaDe, guardarSesionFirmada, pedirToken, sesionDeToken, sesionValida, mlGet, mapLimit, itemsUnoAUno, json, nuevoState
 };

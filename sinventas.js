@@ -65,11 +65,11 @@
         $('sv-aviso').innerHTML = `<span>${esc(texto)}</span>${conectar ? '<button type="button">Conectar Mercado Libre</button><button type="button" data-otro-navegador>Entrar con un código</button>' : ''}`;
         if (conectar) $('sv-aviso').querySelector('button').addEventListener('click', () => { if (!window.open('/api/ml/login', 'ml-login', 'width=620,height=760')) location.href = '/api/ml/login'; });
     }
-    async function cargar(uid) {
+    async function cargar() {
         avisar('Cargando publicaciones…');
         let r, d;
         try {
-            r = await fetch('/api/ml/sinventas' + (uid ? '?cuenta=' + encodeURIComponent(uid) : ''), { credentials: 'same-origin', cache: 'no-store' });
+            r = await fetch('/api/ml/sinventas', { credentials: 'same-origin', cache: 'no-store' });
             d = await r.json();
         } catch (e) { cargada = false; return avisar('No se pudo cargar la lista. Revisá la conexión y volvé a entrar a esta sección.'); }
         if (r.status === 401) { cargada = false; return avisar('Conectá Mercado Libre para ver las publicaciones sin ventas.', true); }
@@ -78,8 +78,6 @@
         filas = d.filas.map(v => { const f = Object.fromEntries(d.campos.map((c, i) => [c, v[i]])); f.hacer = f.hacer.map(i => d.textos[i]); return f; });
         listas = d.stockListas || []; pintarListas();
         reglas = d.reglas; GRUPOS = armarGrupos(reglas); grupo = ''; visibles = POR_PAGINA;
-        $('sv-cuenta').innerHTML = d.cuentas.map(c => `<option value="${esc(c.uid)}"${c.uid === d.cuenta ? ' selected' : ''}>${esc(c.nick || c.uid)}</option>`).join('');
-        $('sv-cuenta-campo').hidden = d.cuentas.length < 2;
         $('sv-aviso').hidden = true; $('sv-contenido').hidden = false;
         pintar();
     }
@@ -92,7 +90,7 @@
         ws['!cols'] = [18, 16, 55, 24, 60, 14, 14, 24, 14, 14, 14, 8, 55].map(wch => ({ wch }));
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, 'Sin ventas');
-        XLSX.writeFile(wb, `Sin_ventas_ML_${new Date().toLocaleDateString('sv-SE')}.xlsx`);
+        XLSX.writeFile(wb, `Sin_ventas_ML_${CUENTA.archivo()}${new Date().toLocaleDateString('sv-SE')}.xlsx`);
     }
 
     document.addEventListener('stock-propio', () => { cargada = false; }); // se subió un Excel nuevo en Auditoría stock
@@ -100,7 +98,6 @@
     let demora;
     $('sv-buscar').addEventListener('input', () => { clearTimeout(demora); demora = setTimeout(refiltrar, 200); });
     ['sv-stock', 'sv-edad', 'sv-orden'].forEach(id => $(id).addEventListener('change', refiltrar));
-    $('sv-cuenta').addEventListener('change', (e) => cargar(e.target.value));
     $('sv-grupos').addEventListener('click', (e) => {
         const b = e.target.closest('button'); if (!b) return;
         grupo = b.dataset.grupo; refiltrar();

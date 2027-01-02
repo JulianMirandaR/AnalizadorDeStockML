@@ -40,12 +40,13 @@
     <!-- Barra superior: solo en pantallas chicas, abre el menú lateral -->
     <div class="nav-movil">
         <button type="button" id="nav-abrir" aria-label="Abrir menú" aria-controls="nav-lateral" aria-expanded="false"><i class="fa-solid fa-bars"></i></button>
-        <strong id="nav-titulo">Inicio</strong>
+        <strong id="nav-titulo">Inicio</strong><small id="nav-cuenta-movil"></small>
     </div>
     <div class="nav-fondo" id="nav-fondo"></div>
 
     <nav class="nav-lateral" id="nav-lateral" aria-label="Secciones">
         <div class="nav-marca">Neumáticos<br>Nuevos</div>
+        <label class="nav-cuenta" id="nav-cuenta" hidden>Cuenta<select></select></label>
             <button type="button" class="tab-btn active" data-tab="inicio" aria-current="page"><span>Inicio</span></button>
         <div class="nav-grupo">
             <h2>Todos los días</h2>
@@ -108,7 +109,6 @@
                 <div id="pa-grupos" class="sv-grupos" role="group" aria-label="Filtrar por recomendación"></div>
                 <div class="sv-filtros">
                     <label class="sv-buscar">Buscar<input type="search" id="pa-buscar" placeholder="SKU, título o MLA" autocomplete="off"></label>
-                    <label id="pa-cuenta-campo" hidden>Cuenta<select id="pa-cuenta"></select></label>
                     <label>Campaña<select id="pa-campana"></select></label>
                     <label>Ordenar por<select id="pa-orden">
                         <option value="resultado">Lo más importante</option>
@@ -139,7 +139,6 @@
                 <div id="ca-grupos" class="sv-grupos" role="group" aria-label="Filtrar por mejora"></div>
                 <div class="sv-filtros">
                     <label class="sv-buscar">Buscar<input type="search" id="ca-buscar" placeholder="SKU, título o MLA" autocomplete="off"></label>
-                    <label id="ca-cuenta-campo" hidden>Cuenta<select id="ca-cuenta"></select></label>
                     <label>Mostrar<select id="ca-stock"><option value="si">Con stock</option><option value="">Todas</option></select></label>
                     <label>Ordenar por<select id="ca-orden">
                         <option value="ventas">Más vendidas</option>
@@ -179,7 +178,6 @@
                     <div id="co-grupos" class="sv-grupos" role="group" aria-label="Filtrar por resultado"></div>
                     <div class="sv-filtros">
                         <label class="sv-buscar">Buscar<input type="search" id="co-buscar" placeholder="SKU, título o MLA" autocomplete="off"></label>
-                        <label id="co-cuenta-campo">Cuenta<select id="co-cuenta"></select></label>
                         <label>Proveedor<select id="co-prov"></select></label>
                         <button type="button" id="co-excel" class="sv-boton">Descargar Excel</button>
                     </div>
@@ -209,7 +207,6 @@
                 <div id="sv-grupos" class="sv-grupos" role="group" aria-label="Filtrar por motivo"></div>
                 <div class="sv-filtros">
                     <label class="sv-buscar">Buscar<input type="search" id="sv-buscar" placeholder="SKU, título o MLA"></label>
-                    <label id="sv-cuenta-campo" hidden>Cuenta<select id="sv-cuenta"></select></label>
                     <label>Stock<select id="sv-stock">
                         <option value="">Todas</option>
                         <option value="propio">Con stock en depósito</option>
@@ -503,7 +500,7 @@
                 </details>
             </section>
 
-            <section class="comp-cuentas">
+            <section class="comp-cuentas" id="comp-cuentas">
                 <span class="comp-cuentas-label">Cuenta</span>
                 <div class="comp-seg" id="comp-cuenta" role="group" aria-label="Cuenta de Mercado Libre">
                     <button type="button" data-cuenta="principal" class="active">Principal <small>NEUMÁTICOS NUEVOS</small></button>
@@ -817,6 +814,7 @@
         </div>
     </main>
 
+    <script src="./cuenta.js"></script>
     <script src="./costos_ml.js"></script>
     <script src="./app.js"></script>
     <script src="./sinventas.js"></script>

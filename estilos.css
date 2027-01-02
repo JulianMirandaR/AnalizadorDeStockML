@@ -1012,3 +1012,10 @@ button.stat-card[aria-pressed="true"] .stat-label { color: inherit; }
 .nav-otro:hover { color: var(--tinta); }
 .nav-otro + .nav-tema { margin-top: 0; padding-top: 0.8rem; }
 .co-reglas .swal2-validation-message { background: none; color: var(--ojo); font-size: 0.95rem; }
+.nav-cuenta { display: block; margin: 0 0.2rem 1rem; color: var(--suave); font-size: 0.9rem; }
+.nav-cuenta[hidden] { display: none; }
+.nav-cuenta select { display: block; width: 100%; margin-top: 0.3rem; padding: 0.55rem 0.6rem; border: 1px solid var(--tinta); border-radius: 6px; background: var(--zona); color: var(--tinta); font: inherit; font-size: 1rem; font-weight: 600; cursor: pointer; }
+#nav-cuenta-movil { margin-left: auto; color: var(--suave); text-align: right; }
+.comp-cuentas[hidden] { display: none; }
+.nav-marca { padding-bottom: 0.9rem; }
+.nav-otro { padding-top: 0.8rem; }

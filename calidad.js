@@ -70,11 +70,11 @@
         $('ca-aviso').innerHTML = `<span>${esc(texto)}</span>${conectar ? '<button type="button">Conectar Mercado Libre</button><button type="button" data-otro-navegador>Entrar con un código</button>' : ''}`;
         if (conectar) $('ca-aviso').querySelector('button').addEventListener('click', () => { if (!window.open('/api/ml/login', 'ml-login', 'width=620,height=760')) location.href = '/api/ml/login'; });
     }
-    async function cargar(uid) {
+    async function cargar() {
         avisar('Cargando calidad…');
         let r, d;
         try {
-            r = await fetch('/api/ml/sinventas?ver=calidad' + (uid ? '&cuenta=' + encodeURIComponent(uid) : ''), { credentials: 'same-origin', cache: 'no-store' });
+            r = await fetch('/api/ml/sinventas?ver=calidad', { credentials: 'same-origin', cache: 'no-store' });
             d = await r.json();
         } catch (e) { cargada = false; return avisar('No se pudo cargar la calidad. Revisá la conexión y volvé a entrar a esta sección.'); }
         if (r.status === 401) { cargada = false; return avisar('Conectá Mercado Libre para ver la calidad de tus publicaciones.', true); }
@@ -82,8 +82,6 @@
         if (!d.activa) return avisar('La actualización diaria todavía no está activada.');
         filas = d.filas.map(v => Object.fromEntries(d.campos.map((c, i) => [c, v[i]])));
         grupo = filas.some(GRUPOS.importante[2]) ? 'importante' : ''; visibles = POR_PAGINA;
-        $('ca-cuenta').innerHTML = d.cuentas.map(c => `<option value="${esc(c.uid)}"${c.uid === d.cuenta ? ' selected' : ''}>${esc(c.nick || c.uid)}</option>`).join('');
-        $('ca-cuenta-campo').hidden = d.cuentas.length < 2;
         $('ca-aviso').hidden = true; $('ca-contenido').hidden = false;
         pintar();
     }
@@ -96,14 +94,13 @@
         ws['!cols'] = [20, 16, 55, 10, 70, 40, 14, 14, 14, 14, 8, 55, 62].map(wch => ({ wch }));
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, 'Calidad');
-        XLSX.writeFile(wb, `Calidad_ML_${new Date().toLocaleDateString('sv-SE')}.xlsx`);
+        XLSX.writeFile(wb, `Calidad_ML_${CUENTA.archivo()}${new Date().toLocaleDateString('sv-SE')}.xlsx`);
     }
 
     const refiltrar = () => { visibles = POR_PAGINA; pintar(); };
     let demora;
     $('ca-buscar').addEventListener('input', () => { clearTimeout(demora); demora = setTimeout(refiltrar, 200); });
     ['ca-stock', 'ca-orden'].forEach(id => $(id).addEventListener('change', refiltrar));
-    $('ca-cuenta').addEventListener('change', (e) => cargar(e.target.value));
     $('ca-grupos').addEventListener('click', (e) => {
         const b = e.target.closest('button'); if (!b) return;
         grupo = b.dataset.grupo; refiltrar();

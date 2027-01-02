@@ -27,8 +27,8 @@ module.exports = async (req, res) => {
     if (!db.activa()) return ml.json(res, 200, { activa: false });
     const quien = await ml.sesionFirmada(req);
     if (!quien) return ml.json(res, 401, { activa: true, conectado: false });
-    const q = new URL(req.url, 'http://x').searchParams, uid = q.get('cuenta') || String(quien.uid);
-    if (!cuentas.permitida(uid)) return ml.json(res, 403, { error: 'Esa cuenta no está habilitada.' });
+    const q = new URL(req.url, 'http://x').searchParams, uid = ml.cuentaDe(req, quien);
+    if (!uid) return ml.json(res, 403, { error: 'Esa cuenta no está habilitada.' });
     const VER = { calidad: calidad.listar, publicidad: publicidad.listar, stock: stockAuditoria, competencia: async (c) => { await costos.preparar(); return competencia.listar(c); } };
     const ver = Object.hasOwn(VER, q.get('ver')) ? VER[q.get('ver')] : async (c) => { const s = await propio.leer(); return { reglas: REGLAS, stockListas: s.listas, ...compactar(await listar(c, s.codigos)) }; };
     try {

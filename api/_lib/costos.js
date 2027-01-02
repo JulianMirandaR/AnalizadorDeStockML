@@ -167,8 +167,9 @@ function validarCargos(c) {
     return { impuestos: c.impuestos, cupones: c.cupones };
 }
 // c: { mla, cant, unidad } (unidad: costo con IVA de una, opcional) o { mla, borrar: true }
-async function guardarCorreccion(c) {
+async function guardarCorreccion(c, uid) {
     if (!c || !/^MLA\d{1,15}$/.test(c.mla)) throw invalido('La publicación no es válida');
+    if ((await db.q('select 1 from publicaciones where mla = $1 and uid <> $2', [c.mla, uid])).length) throw invalido('Esa publicación es de la otra cuenta. Elegila en el menú para corregirla');
     if (c.borrar) { await db.q("update listas_costos set reglas = reglas - $1::text where proveedor = 'correcciones'", [c.mla]); return; }
     if (!Number.isInteger(c.cant) || c.cant < 1 || c.cant > 100) throw invalido('Las unidades tienen que ser un número entre 1 y 100');
     if (c.unidad != null && !(typeof c.unidad === 'number' && c.unidad > 0 && c.unidad < 1e9)) throw invalido('El costo tiene que ser un número mayor que cero');
@@ -203,8 +204,10 @@ async function guardarLista(prov, archivo, crudas, confirmar) {
 const guardarReglas = async (prov, reglas) => db.q(`insert into listas_costos (proveedor, reglas) values ($1, $2::jsonb)
     on conflict (proveedor) do update set reglas = excluded.reglas`, [prov, JSON.stringify(validarReglas(reglas))]);
 
-const guardarCargos = async (c) => db.q(`insert into listas_costos (proveedor, reglas) values ('cargos', $1::jsonb)
-    on conflict (proveedor) do update set reglas = excluded.reglas`, [JSON.stringify(validarCargos(c))]);
+// Los impuestos y cupones son de cada cuenta. 'cargos', sin cuenta, es lo que se cargó cuando había una sola: vale hasta que se cambie.
+const guardarCargos = async (c, uid) => db.q(`insert into listas_costos (proveedor, reglas) values ($1, $2::jsonb)
+    on conflict (proveedor) do update set reglas = excluded.reglas`, ['cargos:' + uid, JSON.stringify(validarCargos(c))]);
+const cargosDe = (listas, uid) => { const r = (id) => (listas.find(l => l.proveedor === id) || {}).reglas; return { ...CARGOS, ...r('cargos'), ...r('cargos:' + uid) }; };
 
 const CAMPOS = ['mla', 'sku', 'titulo', 'precio', 'stock', 'grupo', 'prov', 'unidad', 'cant', 'costo', 'falta', 'detalle', 'comision', 'cuotas', 'envio', 'cargos', 'queda', 'minimo', 'duda', 'manual', 'otro', 'sugerido'];
 async function listar(uid) {
@@ -212,7 +215,7 @@ async function listar(uid) {
         db.q('select proveedor, archivo, subida, filas, reglas, cambio from listas_costos'),
         db.q(`select mla, sku, titulo, precio::float as precio, coalesce(stock, 0) as stock, comision::float as comision, cuotas::float as cuotas, cargo_fijo::float as "cargoFijo", envio::float as envio from publicaciones where uid = $1 and estado = 'active' order by mla`, [uid])
     ]);
-    const cargos = { ...CARGOS, ...(listas.find(l => l.proveedor === 'cargos') || {}).reglas };
+    const cargos = cargosDe(listas, uid);
     const r = cruzar(pubs, listas, (listas.find(l => l.proveedor === 'correcciones') || {}).reglas || {}), g = pubs.map((p, i) => ganancia(p, r[i].costo, cargos));
     return {
         cargos, poco: POCO,
@@ -228,9 +231,9 @@ async function listar(uid) {
 // Costo con IVA de una sola publicación, con las mismas reglas que la pantalla Costos
 async function costoDePublicacion(mla) {
     await preparar();
-    const [listas, pubs] = await Promise.all([db.q('select proveedor, filas, reglas from listas_costos'), db.q('select mla, sku, titulo, precio::float as precio from publicaciones where mla = $1', [mla])]);
+    const [listas, pubs] = await Promise.all([db.q('select proveedor, filas, reglas from listas_costos'), db.q('select mla, uid::text as uid, sku, titulo, precio::float as precio from publicaciones where mla = $1', [mla])]);
     const reglas = (id) => (listas.find(l => l.proveedor === id) || {}).reglas || {};
-    return { ...(pubs.length ? cruzar(pubs, listas, reglas('correcciones'))[0] : {}), cargos: { ...CARGOS, ...reglas('cargos') } };
+    return { ...(pubs.length ? cruzar(pubs, listas, reglas('correcciones'))[0] : {}), cargos: cargosDe(listas, pubs.length ? pubs[0].uid : '') };
 }
 
 module.exports = { mismoProducto, costoDePublicacion, PROVEEDORES, CARGOS, ganancia, guardarCorreccion, guardarCargos, preparar, costoDe, unidadesTitulo, medida, partirSku, cruzar, grupoDe, guardarLista, guardarReglas, listar };

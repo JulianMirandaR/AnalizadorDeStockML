@@ -62,9 +62,9 @@ if (typeof document !== 'undefined') (function () {
     // (por SKU y por unidad: no sirve para los kits).
     function sumarCompetencia(filas) {
         let datos = {}, otra = [];
-        try { otra = JSON.parse(localStorage.getItem('competenciaML.datos.v1')).pub2.datos || []; } catch (e) { /* sin Excel de la otra cuenta */ }
+        try { otra = JSON.parse(localStorage.getItem(CUENTA.clave('competenciaML.datos.v1'))).pub2.datos || []; } catch (e) { /* sin Excel de la otra cuenta */ }
         const nuestra = filtroOtraCuenta(otra);
-        try { datos = JSON.parse(localStorage.getItem('competenciaML.v1')) || {}; } catch (e) { /* sin datos */ }
+        try { datos = JSON.parse(localStorage.getItem(CUENTA.clave('competenciaML.v1'))) || {}; } catch (e) { /* sin datos */ }
         filas.forEach(f => {
             f.comp = resumirCompetencia(f.sugerido, f.comp, nuestra(f.titulo)) || (f.sku && !(f.cant > 1) && Object.hasOwn(datos, f.sku) ? compararCompetencia(f.sugerido, datos[f.sku], new Date()) : null);
             if (f.grupo !== 'precio' || !f.comp) return;
@@ -125,11 +125,11 @@ if (typeof document !== 'undefined') (function () {
         $('pa-aviso').innerHTML = `<span>${esc(texto)}</span>${conectar ? '<button type="button">Conectar Mercado Libre</button><button type="button" data-otro-navegador>Entrar con un código</button>' : ''}`;
         if (conectar) $('pa-aviso').querySelector('button').addEventListener('click', () => { if (!window.open('/api/ml/login', 'ml-login', 'width=620,height=760')) location.href = '/api/ml/login'; });
     }
-    async function cargar(uid) {
+    async function cargar() {
         avisar('Cargando publicidad…');
         let r, d;
         try {
-            r = await fetch('/api/ml/sinventas?ver=publicidad' + (uid ? '&cuenta=' + encodeURIComponent(uid) : ''), { credentials: 'same-origin', cache: 'no-store' });
+            r = await fetch('/api/ml/sinventas?ver=publicidad', { credentials: 'same-origin', cache: 'no-store' });
             d = await r.json();
         } catch (e) { cargada = false; return avisar('No se pudo cargar la publicidad. Revisá la conexión y volvé a entrar a esta sección.'); }
         if (r.status === 401) { cargada = false; return avisar('Conectá Mercado Libre para ver tu publicidad.', true); }
@@ -139,8 +139,6 @@ if (typeof document !== 'undefined') (function () {
         filas = desarmar(d); campanas = d.campanas;
         grupo = verTodos ? 'pierden' : Object.keys(GRUPOS).find(k => filas.some(f => f.grupo === k)) || ''; visibles = POR_PAGINA; verTodos = false;
         $('pa-campana').innerHTML = '<option value="">Todas</option>' + campanas.map(c => `<option>${esc(c.nombre)}</option>`).join('');
-        $('pa-cuenta').innerHTML = d.cuentas.map(c => `<option value="${esc(c.uid)}"${c.uid === d.cuenta ? ' selected' : ''}>${esc(c.nick || c.uid)}</option>`).join('');
-        $('pa-cuenta-campo').hidden = d.cuentas.length < 2;
         $('pa-aviso').hidden = true; $('pa-contenido').hidden = false;
         pintarCampanas(d); pintar();
     }
@@ -154,7 +152,7 @@ if (typeof document !== 'undefined') (function () {
         ws['!cols'] = [20, 70, 20, 16, 55, 30, 30, 12, 14, 16, 11, 16, 12, 8, 16, 16, 16, 12, 12, 8, 55].map(wch => ({ wch }));
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, 'Product Ads');
-        XLSX.writeFile(wb, `Product_Ads_${new Date().toLocaleDateString('sv-SE')}.xlsx`);
+        XLSX.writeFile(wb, `Product_Ads_${CUENTA.archivo()}${new Date().toLocaleDateString('sv-SE')}.xlsx`);
     }
 
     // --- Aviso en Inicio: se lee de nuevo cada vez que se entra, sin borrar lo que ya se ve ---
@@ -190,7 +188,6 @@ if (typeof document !== 'undefined') (function () {
     let demora;
     $('pa-buscar').addEventListener('input', () => { clearTimeout(demora); demora = setTimeout(refiltrar, 200); });
     ['pa-campana', 'pa-orden'].forEach(id => $(id).addEventListener('change', refiltrar));
-    $('pa-cuenta').addEventListener('change', (e) => cargar(e.target.value));
     $('pa-grupos').addEventListener('click', (e) => {
         const b = e.target.closest('button'); if (!b) return;
         grupo = b.dataset.grupo; refiltrar();

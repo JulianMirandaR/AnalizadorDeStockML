@@ -45,7 +45,7 @@
         medir: ['Falta medir', 'Se completa en la próxima revisión diaria'],
         sin: ['Sin costo', 'No está en ninguna lista']
     };
-    let filas = [], listas = [], cargos = null, grupo = '', visibles = POR_PAGINA, cargada = false, cuenta = '', ocupado = false;
+    let filas = [], listas = [], cargos = null, grupo = '', visibles = POR_PAGINA, cargada = false, ocupado = false;
     const link = (f) => `https://articulo.mercadolibre.com.ar/${f.mla.replace(/^MLA/, 'MLA-')}`;
     const nombreProv = (id) => (listas.find(l => l.id === id) || {}).nombre || '';
     const pct = (x) => (x * 100).toLocaleString('es-AR', { maximumFractionDigits: 1 }) + '%';
@@ -95,20 +95,18 @@
         $('co-aviso').innerHTML = `<span>${esc(texto)}</span>${conectar ? '<button type="button">Conectar Mercado Libre</button><button type="button" data-otro-navegador>Entrar con un código</button>' : ''}`;
         if (conectar) $('co-aviso').querySelector('button').addEventListener('click', () => { if (!window.open('/api/ml/login', 'ml-login', 'width=620,height=760')) location.href = '/api/ml/login'; });
     }
-    async function cargar(uid, callado) {
+    async function cargar(callado) {
         if (!callado) avisar('Cargando costos…');
         let r, d;
         try {
-            r = await fetch('/api/ml/listas' + (uid ? '?cuenta=' + encodeURIComponent(uid) : ''), { credentials: 'same-origin', cache: 'no-store' });
+            r = await fetch('/api/ml/listas', { credentials: 'same-origin', cache: 'no-store' });
             d = await r.json();
         } catch (e) { cargada = false; return avisar('No se pudieron cargar los costos. Revisá la conexión y volvé a entrar a esta sección.'); }
         if (r.status === 401) { cargada = false; return avisar('Conectá Mercado Libre para ver los costos.', true); }
         if (!r.ok) { cargada = false; return avisar(d.error || 'No se pudieron cargar los costos.'); }
         if (!d.activa) return avisar('La actualización diaria todavía no está activada.');
         filas = d.filas.map(v => Object.fromEntries(d.campos.map((c, i) => [c, v[i]])));
-        listas = d.listas; cargos = d.cargos; cuenta = d.cuenta; visibles = POR_PAGINA;
-        $('co-cuenta').innerHTML = d.cuentas.map(c => `<option value="${esc(c.uid)}"${c.uid === d.cuenta ? ' selected' : ''}>${esc(c.nick || c.uid)}</option>`).join('');
-        $('co-cuenta-campo').hidden = d.cuentas.length < 2;
+        listas = d.listas; cargos = d.cargos; visibles = POR_PAGINA;
         const prov = $('co-prov').value;
         $('co-prov').innerHTML = '<option value="">Todos</option>' + listas.map(l => `<option value="${esc(l.id)}"${l.id === prov ? ' selected' : ''}>${esc(l.nombre)}</option>`).join('');
         $('co-resultado').hidden = !listas.some(l => l.subida);
@@ -150,7 +148,7 @@
             } catch (e) { lineas.push(`${a.name}: ${e.message}`); }
         }
         decir('Actualizando la lista…');
-        await cargar(cuenta, true);
+        await cargar(true);
         decir(); ocupado = false; $('co-elegir').disabled = false; $('co-archivos').value = '';
         const falta = listas.find(l => l.conReglas && l.subida && !l.reglas);
         if (falta) editarReglas(falta.id);
@@ -172,7 +170,7 @@
                 try { return await enviar({ proveedor: id, reglas: { factores, extra, marcas } }); } catch (e) { Swal.showValidationMessage(e.message); }
             }
         });
-        if (s.isConfirmed) await cargar(cuenta, true);
+        if (s.isConfirmed) await cargar(true);
     }
 
     async function editarCargos() {
@@ -186,7 +184,7 @@
                 try { return await enviar({ cargos: { impuestos, cupones } }); } catch (e) { Swal.showValidationMessage(e.message); }
             }
         });
-        if (s.isConfirmed) await cargar(cuenta, true);
+        if (s.isConfirmed) await cargar(true);
     }
 
     async function corregir(mla) {
@@ -205,7 +203,7 @@
             },
             preDeny: async () => { try { return await enviar({ correccion: { mla, borrar: true } }); } catch (e) { Swal.showValidationMessage(e.message); return false; } }
         });
-        if (s.isConfirmed || s.isDenied) { const v = visibles; await cargar(cuenta, true); visibles = v; pintar(); }
+        if (s.isConfirmed || s.isDenied) { const v = visibles; await cargar(true); visibles = v; pintar(); }
     }
 
     // La persona confirma que el SKU está bien: se guarda y no se vuelve a marcar
@@ -213,7 +211,7 @@
         const f = filas.find(x => x.mla === b.dataset.mismo); if (!f) return;
         b.disabled = true; b.textContent = 'Guardando…';
         try { await enviar({ correccion: { mla: f.mla, cant: f.cant || 1, unidad: null } }); } catch (e) { b.disabled = false; b.textContent = 'No se guardó. Probar de nuevo'; return; }
-        const v = visibles; await cargar(cuenta, true); visibles = v; pintar();
+        const v = visibles; await cargar(true); visibles = v; pintar();
     }
 
     function excel() {
@@ -224,14 +222,13 @@
         ws['!cols'] = [20, 16, 55, 22, 20, 45, 45, 45, 18, 10, 18, 14, 12, 10, 12, 14, 14, 12, 20, 8, 55].map(wch => ({ wch }));
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, 'Costos');
-        XLSX.writeFile(wb, `Costos_ML_${new Date().toLocaleDateString('sv-SE')}.xlsx`);
+        XLSX.writeFile(wb, `Costos_ML_${CUENTA.archivo()}${new Date().toLocaleDateString('sv-SE')}.xlsx`);
     }
 
     const refiltrar = () => { visibles = POR_PAGINA; pintar(); };
     let demora;
     $('co-buscar').addEventListener('input', () => { clearTimeout(demora); demora = setTimeout(refiltrar, 200); });
     $('co-prov').addEventListener('change', refiltrar);
-    $('co-cuenta').addEventListener('change', (e) => cargar(e.target.value));
     $('co-grupos').addEventListener('click', (e) => {
         const b = e.target.closest('button'); if (!b) return;
         grupo = b.dataset.grupo; refiltrar();

@@ -17,7 +17,7 @@ async function preparar() {
     M.item(100, 'MLA7', { available_quantity: 0 });                    // sin stock: no va
     M.item(100, 'MLA8');                                               // vendió, pero hace mucho
     M.item(100, 'MLA9');                                               // su venta reciente se canceló
-    M.item(200, 'MLA20', sku('SKU-MLA1'));                             // gemela en la otra cuenta
+    M.item(200, 'MLA20', sku('SKU-MLA1'));                             // mismo SKU en la otra cuenta
     M.visitas = { MLA2: 40, MLA3: 10, MLA4: 9 };
     M.ordenes[100] = [orden(1, 'MLA1', 3, 2), orden(2, 'MLA8', 120), orden(3, 'MLA9', 5, 1, 'cancelled')];
     await correr({ log: () => {} });
@@ -30,7 +30,7 @@ test('clasifica y recomienda según el motivo', async () => {
     assert.equal(f.MLA3.grupo, 'miran'); assert.equal(f.MLA3.hacer[0], 'Ver si el precio gana en el catálogo'); assert.ok(f.MLA3.hacer.includes('Sumarla a una promoción'));
     assert.equal(f.MLA4.grupo, 'nadie'); assert.equal(f.MLA5.grupo, 'otra'); assert.match(f.MLA5.hacer[0], /vendió 2 u\./);
     assert.equal(f.MLA6.grupo, 'nueva'); assert.equal(f.MLA8.ultimaVenta, 120); assert.equal(f.MLA9.ultimaVenta, null);
-    assert.equal((await listar(200))[0].grupo, 'otra');
+    assert.equal((await listar(200))[0].grupo, 'nadie'); // la gemela que vende es de la otra cuenta: no se mezclan
     await db.q("update publicaciones set visitas30 = null where mla = 'MLA2'");
     assert.equal((await listar(100)).find(x => x.mla === 'MLA2').grupo, 'medir');
 });

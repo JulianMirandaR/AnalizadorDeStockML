@@ -45,7 +45,8 @@ module.exports = async (req, res) => {
         if (yo.ok || (yo.status !== 401 && yo.status !== 403)) {
             return ml.json(res, 200, { conectado: true, nickname: s.nick || '', userId: s.uid, conCodigo: db.activa() && !!(await ml.sesionFirmada(req) || {}).acceso });
         }
-        ml.borrarSesion(req, res);
+        // Con base de datos la sesión es de toda la app: si se revoca una cuenta, la otra tiene que seguir andando
+        if (!db.activa()) ml.borrarSesion(req, res);
     }
     return ml.json(res, 200, { conectado: false, configurado: ml.configurado(), redirectUri: ml.redirectUri(req) });
 };

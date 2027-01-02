@@ -48,6 +48,7 @@ function abrirCorreccion(li, p, boton) {
         cuenta.innerHTML = `<dl>${fila('Precio nuevo', plata(d.precio), 'total')}${fila('Comisión de Mercado Libre', '−' + plata(d.comision + d.fijo))}${fila('Impuestos y cupones', '−' + plata(d.impuestos))}${fila('Envío', d.envio ? '−' + plata(d.envio) : 'lo paga el comprador')}
             ${fila('Recibís', plata(d.recibimos), 'total')}${fila('Costo con IVA', '−' + plata(d.costo))}${fila('Ganás', `${plata(d.ganancia)} (${(d.margen * 100).toLocaleString('es-AR', { maximumFractionDigits: 1 })}%)`, 'total')}</dl>
             ${avisos.map(a => `<p class="corr-aviso">${esc(a)}</p>`).join('')}
+            ${CUENTA.varias() ? `<p>Se cambia solo en la cuenta ${esc(CUENTA.nombre())}.</p>` : ''}
             <div class="corr-pie"><button type="button" class="principal" data-aplicar ${d.promo ? 'disabled' : ''}>Cambiar de ${plata(d.actual)} a ${plata(d.precio)}</button></div>`;
         actual = d;
     }

@@ -21,7 +21,7 @@ async function listar(uid, codigos = new Map()) {
     const filas = await db.q(`with vend as (
             select mla, max(fecha) as ultima, coalesce(sum(unidades) filter (where fecha > now() - make_interval(days => $2)), 0)::int as u
             from ventas where estado <> 'cancelled' group by mla),
-        por_sku as (select p.sku, sum(v.u)::int as u from vend v join publicaciones p on p.mla = v.mla where p.sku is not null and v.u > 0 group by p.sku)
+        por_sku as (select p.sku, sum(v.u)::int as u from vend v join publicaciones p on p.mla = v.mla where p.uid = $1 and p.sku is not null and v.u > 0 group by p.sku)
         select p.mla, p.sku, p.titulo, p.precio::float as precio, p.fotos, coalesce(p.categoria = any($3::text[]), false) as cubierta, p.visitas30 as visitas, p.catalogo is not null as catalogo,
             coalesce(p.precio_lista > p.precio, false) as promo,
             floor(extract(epoch from now() - p.creada) / 86400)::int as edad,

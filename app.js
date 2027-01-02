@@ -197,7 +197,8 @@ function avisarEnMenu(tab, cantidad) {
         try {
             r = await fetch('/api/ml/resumen', { credentials: 'same-origin', cache: 'no-store' });
             d = await r.json();
-        } catch (e) { return; } // sin servidor (página abierta en local): no se muestra nada
+        } catch (e) { return CUENTA.recibir(null); } // sin servidor (página abierta en local): no se muestra nada
+        CUENTA.recibir(r.ok ? d : null);   // cuenta.js
         if (!d.activa) return;
         caja.hidden = false;
         if (r.status === 401) {
@@ -206,11 +207,9 @@ function avisarEnMenu(tab, cantidad) {
             return;
         }
         if (!r.ok) { caja.innerHTML = `<div class="ini-aviso">${esc(d.error || 'No se pudo cargar el resumen.')}</div>`; return; }
-        caja.innerHTML = d.cuentas.map(c => {
-            const [clase, texto] = estadoCorrida(c);
-            return `<p class="${clase}">${d.cuentas.length > 1 ? `${esc(c.nick || 'Cuenta ' + c.uid)}: ` : ''}${esc(texto)}</p>`;
-        }).join('');
-        const conResumen = d.cuentas.filter(c => c.resumen);
+        const elegida = d.cuentas.find(c => c.uid === d.cuenta) || {}, [clase, texto] = estadoCorrida(elegida);
+        caja.innerHTML = `<p class="${clase}">${CUENTA.varias() ? `${esc(CUENTA.nombre())}: ` : ''}${esc(texto)}</p>`;
+        const conResumen = elegida.resumen ? [elegida] : [];
         const numeros = (calidad) => conResumen.map(c => datos(c.resumen.datos, calidad)).join('');
         document.getElementById('sv-cuenta-datos').innerHTML = numeros(false);
         document.getElementById('ca-cuenta-datos').innerHTML = numeros(true);
@@ -1051,7 +1050,7 @@ btnDownloadNuevos.addEventListener('click', () => {
     XLSX.utils.book_append_sheet(wb, ws, "Correcciones Nuevos");
     
     const dateStr = new Date().toISOString().split('T')[0];
-    XLSX.writeFile(wb, `Conciliacion_Nuevos_${dateStr}.xlsx`);
+    XLSX.writeFile(wb, `Conciliacion_Nuevos_${CUENTA.archivo()}${dateStr}.xlsx`);
 });
 
 // --- DESCARGAR PLANILLA DE ML CON EL STOCK ACTUALIZADO ---
@@ -2898,7 +2897,7 @@ btnDownloadRestock.addEventListener('click', () => {
 // (en localStorage, con export/import a Excel) y lo compara contra nuestra
 // publicación más barata: ¿podemos bajar para ganarle sin perder el margen mínimo?
 (function () {
-    const STORE_KEY = 'competenciaML.v1';
+    const STORE_KEY = CUENTA.clave('competenciaML.v1');
     const IVA = 1.21;
 
     const $ = (id) => document.getElementById(id);
@@ -2925,7 +2924,7 @@ btnDownloadRestock.addEventListener('click', () => {
         principal: { nombre: 'Principal', detalle: 'NEUMÁTICOS NUEVOS', tipo: 'pub' },
         secundaria: { nombre: 'Secundaria', detalle: 'JUAN CARLOS MARGARIA', tipo: 'pub2' }
     };
-    const CUENTA_KEY = 'competenciaML.cuenta.v1';
+    const CUENTA_KEY = CUENTA.clave('competenciaML.cuenta.v1');
     let cuenta = (() => { try { return CUENTAS[localStorage.getItem(CUENTA_KEY)] ? localStorage.getItem(CUENTA_KEY) : 'principal'; } catch (e) { return 'principal'; } })();
     const pubsCuenta = { principal: null, secundaria: null };   // tal como se leyeron del Excel
     let sinEmparejar = [];   // publicaciones de la cuenta secundaria que no se pudieron asociar a un SKU
@@ -2999,7 +2998,8 @@ btnDownloadRestock.addEventListener('click', () => {
         const ml = r.rivales.filter(x => !nuestra(x[0], x[4])).map(([precio, titulo, vendidas, catalogo, mla], i) => ({
             id: 'ml' + i, deMl: true, precio, titulo, vendidas, gana: !!mla, mla: mla || '', fecha: dia,
             vendedor: mla ? 'Gana el catálogo' : vendidas ? `Vendió ${vendidas}` : 'Sin ventas',
-            url: catalogo ? 'https://www.mercadolibre.com.ar/p/' + catalogo : urlBusquedaMl({ title: titulo })
+            // Con la publicación: sin eso ML muestra al vendedor que más le conviene a quien mira (cerca nuestro, nosotros)
+            url: catalogo ? 'https://www.mercadolibre.com.ar/p/' + catalogo + (mla ? '?pdp_filters=item_id:' + mla : '') : urlBusquedaMl({ title: titulo })
         }));
         if (!ml.length) return compsOf(it.sku);
         const vistos = new Set(ml.filter(c => c.mla).map(c => c.mla));
@@ -3008,7 +3008,7 @@ btnDownloadRestock.addEventListener('click', () => {
 
     // Producto de catálogo de ML de cada SKU (se guarda apenas la API lo informa, aunque el 403 impida
     // traer los vendedores): sirve para abrir directo la página del producto y cargar los competidores a mano.
-    const CATALOGOS_KEY = 'competenciaML.catalogos.v1';
+    const CATALOGOS_KEY = CUENTA.clave('competenciaML.catalogos.v1');
     let catalogos = (() => { try { return JSON.parse(localStorage.getItem(CATALOGOS_KEY)) || {}; } catch (e) { return {}; } })();
     function guardarCatalogos() { try { localStorage.setItem(CATALOGOS_KEY, JSON.stringify(catalogos)); } catch (e) { /* sin almacenamiento */ } }
     function upsertComp(sku, comp) {
@@ -3258,7 +3258,7 @@ btnDownloadRestock.addEventListener('click', () => {
 
     // La página recuerda los últimos archivos subidos (ya procesados), así no hay que
     // volver a subirlos cada vez. Se reemplazan al subir uno nuevo.
-    const DATA_KEY = 'competenciaML.datos.v1';
+    const DATA_KEY = CUENTA.clave('competenciaML.datos.v1');
     let datosGuardados = {};   // { pub: {nombre, fecha}, pub2: {...}, stock: {nombre, fecha} }  (pub2 = cuenta secundaria)
     const fmtFechaHora = (iso) => {
         if (!iso) return '';
@@ -3301,13 +3301,15 @@ btnDownloadRestock.addEventListener('click', () => {
         pintar(statusPub, meta(CUENTAS[cuenta].tipo));
         pintar(statusStock, meta('stock'));
         const t = $('comp-pub-cuenta');
-        if (t) t.textContent = `${CUENTAS[cuenta].nombre} · ${CUENTAS[cuenta].detalle}`;
+        if (t) t.textContent = CUENTA.varias() ? CUENTA.nombre() : `${CUENTAS[cuenta].nombre} · ${CUENTAS[cuenta].detalle}`;
+        // Con las dos cuentas conectadas, la que vale es la del menú
+        $('comp-cuentas').hidden = CUENTA.varias();
         $('comp-cargando').hidden = !cargandoApp;
         $('comp-archivos').hidden = $('comp-comparar').hidden = $('comp-pasos').hidden = cargandoApp || automatico();
         $('comp-pasos-auto').hidden = !cargandoApp && !automatico();
         btnMlBuscar.hidden = automatico();
         const h = $('comp-titulo-cuenta');
-        if (h) h.textContent = `Cuenta ${CUENTAS[cuenta].nombre.toLowerCase()} · ${CUENTAS[cuenta].detalle}`;
+        if (h) h.textContent = CUENTA.varias() ? CUENTA.nombre() : `Cuenta ${CUENTAS[cuenta].nombre.toLowerCase()} · ${CUENTAS[cuenta].detalle}`;
         btnProcess.disabled = !(pubs && costos);
     }
     function setCuenta(nueva, opciones = {}) {
@@ -3671,7 +3673,7 @@ btnDownloadRestock.addEventListener('click', () => {
     }
 
     // ---------- publicaciones marcadas como "lista" (por cuenta) ----------
-    const LISTAS_KEY = 'competenciaML.listas.v1';
+    const LISTAS_KEY = CUENTA.clave('competenciaML.listas.v1');
     let listas = (() => { try { return JSON.parse(localStorage.getItem(LISTAS_KEY)) || {}; } catch (e) { return {}; } })();
     const listaDe = (sku) => (listas[cuenta] || {})[sku] || null;
     const esLista = (sku) => !!listaDe(sku);
@@ -3763,7 +3765,7 @@ btnDownloadRestock.addEventListener('click', () => {
     // Competidores que el usuario quitó: la búsqueda automática no los vuelve a agregar.
     // Nuestras otras cuentas de ML: nunca cuentan como competencia (la cuenta conectada se excluye sola).
     const VENDEDORES_PROPIOS = ['JUANCMARGARIASRL'];
-    const IGNORE_KEY = 'competenciaML.ignorados.v1';
+    const IGNORE_KEY = CUENTA.clave('competenciaML.ignorados.v1');
     let ignorados = (() => { try { return JSON.parse(localStorage.getItem(IGNORE_KEY)) || {}; } catch (e) { return {}; } })();
     function ignorar(sku, mla) {
         (ignorados[sku] = ignorados[sku] || []).includes(mla) || ignorados[sku].push(mla);
@@ -3982,7 +3984,7 @@ btnDownloadRestock.addEventListener('click', () => {
     const TAMANO_LOTE = 10;
     // Última actualización de precios y lo que cambió en ella
     // (una por cuenta: cada cuenta tiene sus propios SKU)
-    const ultimaKey = () => cuenta === 'principal' ? 'competenciaML.ultima.v1' : 'competenciaML.ultima.sec.v1';
+    const ultimaKey = () => CUENTA.clave(cuenta === 'principal' ? 'competenciaML.ultima.v1' : 'competenciaML.ultima.sec.v1');
     let ultima = null;
     function cargarUltima() {
         try { ultima = JSON.parse(localStorage.getItem(ultimaKey())) || null; } catch (e) { ultima = null; }
@@ -4498,7 +4500,7 @@ btnDownloadRestock.addEventListener('click', () => {
         const contar = (e) => filas.filter(f => f.ev.estado === e).length;
         const bajar = filas.filter(f => f.ev.estado === 'bajar');
         const resumen = [
-            [`Competencia en Mercado Libre · cuenta ${CUENTAS[cuenta].nombre.toLowerCase()} (${CUENTAS[cuenta].detalle})`],
+            [`Competencia en Mercado Libre · cuenta ${CUENTA.varias() ? CUENTA.nombre() : `${CUENTAS[cuenta].nombre.toLowerCase()} (${CUENTAS[cuenta].detalle})`}`],
             [`Generado el ${new Date().toLocaleString('es-AR')}`],
             [`Filtro aplicado: ${selVista.options[selVista.selectedIndex].text}${chkSoloStock.checked ? ' · solo con stock' : ''}${inBuscar.value.trim() ? ` · búsqueda "${inBuscar.value.trim()}"` : ''}`],
             [],
@@ -4536,7 +4538,7 @@ btnDownloadRestock.addEventListener('click', () => {
         XLib.utils.book_append_sheet(wb, wsRes, 'Resumen');
         XLib.utils.book_append_sheet(wb, wsSku, 'Por SKU');
         XLib.utils.book_append_sheet(wb, wsComp, 'Competidores');
-        XLib.writeFile(wb, `Competencia_ML_${cuenta === 'principal' ? '' : 'secundaria_'}${hoy()}.xlsx`);
+        XLib.writeFile(wb, `Competencia_ML_${CUENTA.varias() ? CUENTA.archivo() : cuenta === 'principal' ? '' : 'secundaria_'}${hoy()}.xlsx`);
     });
     // ---------- arranque ----------
     // Con archivos guardados se arma la tabla sola; si ML está conectado y pasó un día
@@ -4563,9 +4565,9 @@ btnDownloadRestock.addEventListener('click', () => {
             visto: !!v && v.precio === Math.round(it.precio)   // si el precio cambió, vuelve a avisar
         };
     }
-    // Los datos automáticos son siempre de la cuenta principal, aunque se esté mirando la otra
+    // Sin las dos cuentas conectadas, los datos automáticos son los de la principal aunque se esté mirando el Excel de la otra
     const cuentaDatos = (it) => it.costoIva !== undefined ? 'principal' : cuenta;
-    // Aviso de Inicio (precios_hoy.js). Siempre es de la cuenta principal, la única con datos automáticos.
+    // Aviso de Inicio (precios_hoy.js), con los datos automáticos de la cuenta elegida en el menú
     function avisarPrecios() {
         const caja = $('ini-precios');
         if (!deApp || !deApp.competencia) { caja.hidden = true; return; }
@@ -4581,6 +4583,8 @@ btnDownloadRestock.addEventListener('click', () => {
         resultsPanel.scrollIntoView();
     });
     function mostrar() {
+        // La del menú manda. Si es la otra y sus publicaciones no traen SKU, queda el camino del Excel (empareja por el título)
+        if (CUENTA.varias()) { const va = deApp || CUENTA.esPrincipal() ? 'principal' : 'secundaria'; if (va !== cuenta) { cuenta = va; actualizarPubs(); cargarUltima(); } }
         avisarPrecios();
         pintarCuenta();
         if (automatico() || (pubs && costos)) {
@@ -4603,7 +4607,7 @@ btnDownloadRestock.addEventListener('click', () => {
     });
     // Se usan funciones de publicidad.js, que se carga después que este archivo
     const paginaLista = document.readyState === 'loading' ? new Promise(r => document.addEventListener('DOMContentLoaded', r, { once: true })) : null;
-    Promise.all([cargarApp(), paginaLista]).then(() => { cargandoApp = false; leidoApp = Date.now(); mostrar(); return consultarEstadoMl(); }).then(() => {
+    Promise.all([cargarApp(), paginaLista, CUENTA.cargada]).then(() => { cargandoApp = false; leidoApp = Date.now(); mostrar(); return consultarEstadoMl(); }).then(() => {
         if (mlConectado) pintarBloqueoMl();
         if (!automatico() && mlConectado && items.length && tocaActualizar() && (hayExtension() || !bloqueoReciente())) buscarCompetidoresMl({ automatica: true });
     });

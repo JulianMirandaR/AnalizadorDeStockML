@@ -30,7 +30,7 @@ const tipos = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
         const u = new URL(req.url, 'http://x'), api = u.pathname.match(/^\/api\/ml\/([\w-]+)$/);
         if (u.pathname === '/entrar') { res.setHeader('Set-Cookie', `ml_auth=${db.firmar({ uid: 100, hasta: Date.now() + 1e8 })}; Path=/api/ml; HttpOnly`); res.statusCode = 302; res.setHeader('Location', '/'); return res.end(); }
         if (api) { try { return await require('../api/ml/' + api[1])(req, res); } catch (e) { res.statusCode = 500; return res.end(e.message); } }
-        const f = { '/': 'index.html', '/app.js': 'app.js', '/estilos.css': 'estilos.css', '/costos_ml.js': 'costos_ml.js', '/sinventas.js': 'sinventas.js', '/costos.js': 'costos.js', '/calidad.js': 'calidad.js', '/publicidad.js': 'publicidad.js', '/precios_hoy.js': 'precios_hoy.js', '/corregir_precio.js': 'corregir_precio.js' }[u.pathname];
+        const f = { '/': 'index.html', '/app.js': 'app.js', '/estilos.css': 'estilos.css', '/costos_ml.js': 'costos_ml.js', '/sinventas.js': 'sinventas.js', '/costos.js': 'costos.js', '/calidad.js': 'calidad.js', '/cuenta.js': 'cuenta.js', '/publicidad.js': 'publicidad.js', '/precios_hoy.js': 'precios_hoy.js', '/corregir_precio.js': 'corregir_precio.js' }[u.pathname];
         if (!f) { res.statusCode = 404; return res.end(); }
         res.setHeader('Content-Type', tipos[path.extname(f)] + '; charset=utf-8'); res.end(fs.readFileSync(path.join(raiz, f)));
     }).listen(5179, '127.0.0.1', () => console.log('http://localhost:5179'));

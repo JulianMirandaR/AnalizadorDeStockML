@@ -12,10 +12,11 @@ const aviso = (m, estado = 400) => Object.assign(new Error(m), { validacion: tru
 const precioPara = (costo, margen, parte, fijo) => Math.ceil((costo * (1 + margen) + fijo) / (1 - parte));
 
 // Lo que hay ahora en Mercado Libre, no lo que se guardó a la mañana
-async function leer(mla) {
+async function leer(mla, uid) {
     if (!/^MLA\d{1,15}$/.test(String(mla))) throw aviso('La publicación no es válida');
     const [fila] = await db.q('select uid::text as uid, sku, titulo from publicaciones where mla = $1', [mla]);
     if (!fila || !cuentas.permitida(fila.uid)) throw aviso('Esa publicación no es de una cuenta conectada', 404);
+    if (fila.uid !== String(uid)) throw aviso('Esa publicación es de la otra cuenta. Elegila en el menú para cambiarle el precio', 409);
     const s = await cuentas.sesionDe(fila.uid, ml.pedirToken);
     if (!s) throw aviso('Esa cuenta no está conectada', 401);
     const [r, v] = await Promise.all([ml.mlGet(`/items/${mla}`, s.at), ml.mlGet(`/items/${mla}/sale_price?context=channel_marketplace`, s.at)]);
@@ -40,10 +41,10 @@ async function cobros(x, precio) {
 }
 
 // costoManual: el que escribió la persona, con IVA y por todo lo que incluye la publicación
-async function calcular(mla, margen, costoManual) {
+async function calcular(mla, margen, costoManual, uid) {
     if (!(typeof margen === 'number' && margen >= 0 && margen <= MARGEN_MAX)) throw aviso(`El margen tiene que estar entre 0 y ${MARGEN_MAX * 100}%`);
     if (costoManual != null && !(typeof costoManual === 'number' && costoManual > 0 && costoManual < 1e9)) throw aviso('El costo tiene que ser un número mayor que cero');
-    const [x, c] = await Promise.all([leer(mla), costos.costoDePublicacion(mla)]);
+    const [x, c] = await Promise.all([leer(mla, uid), costos.costoDePublicacion(mla)]);
     const costo = costoManual || c.costo;
     const base = { mla, titulo: x.fila.titulo, sku: x.fila.sku, actual: x.actual, promo: x.promo, costo: costo || null, cant: c.cant || 1, duda: !costoManual && c.duda || '', otro: !costoManual && !!c.otro, detalle: c.detalle || '', manual: !!costoManual };
     if (!costo) return { ...base, falta: true, x };
@@ -70,8 +71,8 @@ const motivoMl = (r) => {
 };
 
 // visto: el precio de hoy y el nuevo que la persona tenía en pantalla al confirmar. Si algo cambió, no se toca nada.
-async function aplicar({ mla, margen, costo, visto }) {
-    const c = await calcular(mla, margen, costo == null ? null : costo), { x } = c;
+async function aplicar({ mla, margen, costo, visto }, uid) {
+    const c = await calcular(mla, margen, costo == null ? null : costo, uid), { x } = c;
     if (c.falta) throw aviso('Falta el costo de este producto');
     if (x.it.status !== 'active') throw aviso('La publicación ya no está activa', 409);
     if (c.promo) throw aviso('Tiene una promoción activa. Sacala en Mercado Libre y después corregí el precio', 409);

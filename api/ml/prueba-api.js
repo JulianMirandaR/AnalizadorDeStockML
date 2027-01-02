@@ -14,6 +14,7 @@ const GET_OK = [
     /^\/users\/\d+\/shipping_options\/free\?/,
     /^\/items\/MLA\d+(\?|$)/,
     /^\/item\/MLA\d+\/performance(\?|$)/,
+    /^\/user-products\/MLAU\d+\/stock$/,
     /^\/items\/MLA\d+\/price_to_win(\?|$)/,
     /^\/suggestions\/(user\/\d+\/items|items\/MLA\d+\/details)(\?|$)/,
     /^\/(marketplace\/)?advertising\/[\w\/-]+(\?|$)/,

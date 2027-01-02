@@ -34,6 +34,8 @@ const ESQUEMA = [
     `alter table publicaciones add column if not exists categoria text, add column if not exists envio_gratis boolean,
         add column if not exists comision numeric, add column if not exists cuotas numeric, add column if not exists cargo_fijo numeric,
         add column if not exists envio numeric, add column if not exists envio_fecha timestamptz`,
+    // Stock en depósitos propios, sin contar lo que está en Full (stock es el total). null: no se pudo separar
+    `alter table publicaciones add column if not exists propio int`,
     // Puntaje de calidad de ML (0 a 100) y reglas pendientes
     `alter table publicaciones add column if not exists calidad int, add column if not exists mejoras text[], add column if not exists calidad_fecha timestamptz`,
     // Precios de otros vendedores para la misma cubierta (ver competencia.js)

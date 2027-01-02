@@ -63,6 +63,7 @@ function mlSimulado() {
         }
         if ((m = p.match(/^\/items\/(\w+)\/sale_price$/))) { const i = M.items[m[1]]; return resp(200, i.promo ? { amount: i.promo, regular_amount: i.price } : { amount: i.price, regular_amount: null }); }
         if ((m = p.match(/^\/items\/(\w+)\/visits\/time_window$/))) return m[1] in M.visitas ? resp(200, { total_visits: M.visitas[m[1]] }) : resp(200, { total_visits: 0 });
+        if ((m = p.match(/^\/user-products\/(\w+)\/stock$/))) return M.productos && M.productos[m[1]] ? resp(200, { id: m[1], locations: M.productos[m[1]] }) : resp(404, {});
         if ((m = p.match(/^\/items\/(\w+)$/))) return M.items[m[1]] ? resp(200, M.items[m[1]]) : resp(404, {});
         // Comisión 13%; Premium suma cuotas: 12,9%, o 8,5% con el plan de 3
         if (p === '/sites/MLA/listing_prices') {

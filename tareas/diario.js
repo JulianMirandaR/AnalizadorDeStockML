@@ -22,7 +22,7 @@ const CFG = {
     pocasFotos: 4,
     esperaBase: 1000
 };
-const ATRIBUTOS = 'id,title,price,original_price,available_quantity,status,listing_type_id,catalog_product_id,pictures,video_id,health,tags,date_created,permalink,seller_custom_field,attributes,variations,category_id,shipping';
+const ATRIBUTOS = 'id,title,price,original_price,available_quantity,status,listing_type_id,catalog_product_id,pictures,video_id,health,tags,date_created,permalink,seller_custom_field,attributes,variations,category_id,shipping,user_product_id';
 const espera = (ms) => new Promise(r => setTimeout(r, ms));
 const lotes = (a, n) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
 
@@ -76,8 +76,22 @@ async function listarActivas(pedir, uid) {
     }
 }
 
+// Stock que no está en Full. ML informa el total en la publicación; el detalle por depósito es del producto,
+// que comparten varias publicaciones: se pide una sola vez (productos guarda lo ya pedido).
+async function stockPropio(pedir, it, productos) {
+    if (!it.shipping || it.shipping.logistic_type !== 'fulfillment') return it.available_quantity ?? null;
+    const ids = [...new Set(it.user_product_id ? [it.user_product_id] : (it.variations || []).map(v => v.user_product_id))];
+    if (!ids.length || ids.some(x => !x)) return null;
+    const partes = await Promise.all(ids.map(id => {
+        if (!productos.has(id)) productos.set(id, pedir(`/user-products/${id}/stock`).then(r => r.ok && r.data && Array.isArray(r.data.locations)
+            ? r.data.locations.filter(l => l.type !== 'meli_facility').reduce((s, l) => s + (l.quantity || 0), 0) : null));
+        return productos.get(id);
+    }));
+    return partes.includes(null) ? null : partes.reduce((a, b) => a + b, 0);
+}
+
 async function leerPublicaciones(pedir, ids) {
-    const filas = [];
+    const filas = [], productos = new Map();
     await ml.mapLimit(ids, CFG.paralelo, async (id) => {
         const r = await pedir(`/items/${id}?attributes=${ATRIBUTOS}`);
         if (!r.ok || !r.data || !r.data.id) return;
@@ -88,7 +102,7 @@ async function leerPublicaciones(pedir, ids) {
         filas.push({
             mla: it.id, sku: skuDe(it) || (it.variations || []).map(skuDe).find(Boolean) || null, titulo: it.title,
             precio: venta ? venta.amount : it.price, precio_lista: (venta ? venta.regular_amount : it.original_price) || null,
-            stock: it.available_quantity ?? null, estado: it.status, tipo: it.listing_type_id, catalogo: it.catalog_product_id || null,
+            stock: it.available_quantity ?? null, propio: await stockPropio(pedir, it, productos), estado: it.status, tipo: it.listing_type_id, catalogo: it.catalog_product_id || null,
             fotos: (it.pictures || []).length, tiene_video: !!it.video_id, salud: it.health ?? null,
             etiquetas: it.tags || [], creada: it.date_created || null, link: it.permalink || null,
             categoria: it.category_id || null, envio_gratis: !!(it.shipping && it.shipping.free_shipping)
@@ -108,14 +122,14 @@ async function guardarPublicaciones(uid, filas) {
             cross join lateral (values ('precio', trim_scale(p.precio)::text, trim_scale(n.precio)::text),
                 ('stock', p.stock::text, n.stock::text), ('estado', p.estado, n.estado)) as c(campo, antes, despues)
             where c.antes is distinct from c.despues`, [uid, datos]);
-        await db.q(`insert into publicaciones (mla, uid, sku, titulo, precio, precio_lista, stock, estado, tipo, catalogo, fotos,
+        await db.q(`insert into publicaciones (mla, uid, sku, titulo, precio, precio_lista, stock, propio, estado, tipo, catalogo, fotos,
                 tiene_video, salud, etiquetas, creada, link, categoria, envio_gratis, actualizada)
-            select mla, $1, sku, titulo, precio, precio_lista, stock, estado, tipo, catalogo, fotos, tiene_video, salud,
+            select mla, $1, sku, titulo, precio, precio_lista, stock, propio, estado, tipo, catalogo, fotos, tiene_video, salud,
                 array(select jsonb_array_elements_text(etiquetas)), creada, link, categoria, envio_gratis, now()
-            from jsonb_to_recordset($2::jsonb) as n(mla text, sku text, titulo text, precio numeric, precio_lista numeric, stock int,
+            from jsonb_to_recordset($2::jsonb) as n(mla text, sku text, titulo text, precio numeric, precio_lista numeric, stock int, propio int,
                 estado text, tipo text, catalogo text, fotos int, tiene_video boolean, salud numeric, etiquetas jsonb, creada timestamptz, link text, categoria text, envio_gratis boolean)
             on conflict (mla) do update set uid = excluded.uid, sku = excluded.sku, titulo = excluded.titulo, precio = excluded.precio,
-                precio_lista = excluded.precio_lista, stock = excluded.stock, estado = excluded.estado, tipo = excluded.tipo,
+                precio_lista = excluded.precio_lista, stock = excluded.stock, propio = excluded.propio, estado = excluded.estado, tipo = excluded.tipo,
                 catalogo = excluded.catalogo, fotos = excluded.fotos, tiene_video = excluded.tiene_video, salud = excluded.salud,
                 etiquetas = excluded.etiquetas, creada = excluded.creada, link = excluded.link, categoria = excluded.categoria, envio_gratis = excluded.envio_gratis, actualizada = excluded.actualizada`, [uid, datos]);
     }

@@ -723,16 +723,27 @@ async function cargarMlNuevos() {
     }
     checkReadyNuevos();
 }
-// Un SKU puede tener varias publicaciones: se toma el stock que más se repite y, si empatan, el mayor
+// Un SKU puede tener varias publicaciones: se toma el stock que más se repite y, si empatan, el mayor.
+// El stock es el de los depósitos propios. conFull: todavía no se pudo separar lo que está en Full.
 function mapaMlNuevos(filas) {
-    const porSku = {};
-    filas.forEach(([sku, stock, titulo]) => {
+    const porSku = {}, masVisto = (l) => { const v = new Map(); l.forEach(x => v.set(x, (v.get(x) || 0) + 1)); return [...v].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0][0]; };
+    filas.forEach(([sku, stock, titulo, propio]) => {
         const k = normSkuMl(sku);
         if (!k || stock == null) return;
-        const x = porSku[k] || (porSku[k] = { title: titulo, veces: new Map() });
-        x.veces.set(stock, (x.veces.get(stock) || 0) + 1);
+        (porSku[k] || (porSku[k] = { title: titulo, l: [] })).l.push({ stock, propio });
     });
-    return Object.fromEntries(Object.entries(porSku).map(([k, x]) => [k, { title: x.title, stock: [...x.veces].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0][0] }]));
+    return Object.fromEntries(Object.entries(porSku).map(([k, { title, l }]) => {
+        const sabidas = l.filter(x => x.propio != null);
+        if (!sabidas.length) return [k, { title, stock: masVisto(l.map(x => x.stock)), full: 0, conFull: true }];
+        return [k, { title, stock: masVisto(sabidas.map(x => x.propio)), full: Math.max(0, ...sabidas.map(x => x.stock - x.propio)) }];
+    }));
+}
+// Sin el detalle de ML, lo que está en Full se descuenta con la columna "ML Full" del Excel de stock.
+// Si ya coincide con los depósitos propios no se toca: esa publicación no usa Full.
+function sinFull(ml, sys, multiplier) {
+    if (!ml.conFull || !sys || ml.stock * multiplier === sys.stock) return { stock: ml.stock, full: ml.full };
+    const full = Math.min(ml.stock, Math.ceil(Math.max(0, sys.fullStock || 0) / multiplier)); // el Excel a veces trae Full en negativo
+    return { stock: ml.stock - full, full };
 }
 const alEntrarNuevos = () => { if (document.getElementById('tab-nuevos').classList.contains('active')) cargarMlNuevos(); };
 document.addEventListener('seccion', alEntrarNuevos);
@@ -776,7 +787,6 @@ function analizarDatosNuevos() {
     
     // Compare ML against System
     for (const rawSku in dataMlNuevos) {
-        let originalMlStock = dataMlNuevos[rawSku].stock;
         let title = dataMlNuevos[rawSku].title;
         let skuForSystem = rawSku;
         let multiplier = 1;
@@ -792,6 +802,7 @@ function analizarDatosNuevos() {
             skuForSystem = kitMatchSuffix[1];
         }
         
+        const { stock: originalMlStock, full: enFull } = sinFull(dataMlNuevos[rawSku], combinedSys[skuForSystem], multiplier);
         const mlStockEq = originalMlStock * multiplier;
         
         if (combinedSys.hasOwnProperty(skuForSystem)) {
@@ -824,6 +835,7 @@ function analizarDatosNuevos() {
                     SKU: rawSku,
                     Title: title || sysDesc || 'Sin detalle',
                     'Stock ML': originalMlStock,
+                    'En Full': enFull,
                     'Multiplier': multiplier,
                     'Stock Sistema': sysStock,
                     Diferencia: diff,
@@ -900,7 +912,7 @@ function renderTableNuevos() {
                 ${stockInput}
             </td>
             <td>${item.Title || 'Sin detalle'}</td>
-            <td>${mlDisplay}</td>
+            <td>${mlDisplay}${item['En Full'] ? `<small>y ${item['En Full']} en Full</small>` : ''}</td>
             <td>${item['Stock Sistema']}</td>
             <td><span class="status-badge ${item._badgeClass}">${item.Motivo}</span></td>
         `;
@@ -920,7 +932,7 @@ btnDownloadNuevos.addEventListener('click', () => {
         return {
             'SKU': item.SKU,
             'Título de Publicación': item.Title || 'Sin detalle',
-            'Stock Mercado Libre': item['Stock ML'],
+            'Stock Mercado Libre (sin Full)': item['Stock ML'],
             'Stock Sistema': item['Stock Sistema'],
             'Motivo de Corrección': item.Motivo
         };

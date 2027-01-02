@@ -10,12 +10,12 @@ const competencia = require('../_lib/competencia');
 const costos = require('../_lib/costos');
 
 // Cubiertas activas para Auditoría Stock: neumáticos de auto y camioneta, y de camión. "otros" son los SKU
-// activos en otra categoría, para no decir que falta publicar algo que ya está.
+// activos en otra categoría, para no decir que falta publicar algo que ya está. Cada fila: SKU, stock total, título y stock sin Full.
 async function stockCubiertas(uid) {
-    const filas = await db.q(`select sku, stock, titulo, categoria = any($2::text[]) as cubierta, actualizada from publicaciones
+    const filas = await db.q(`select sku, stock, propio, titulo, categoria = any($2::text[]) as cubierta, actualizada from publicaciones
         where uid = $1 and estado = 'active' and sku is not null order by mla`, [uid, competencia.CUBIERTAS]);
     const c = filas.filter(f => f.cubierta), leido = Math.max(0, ...c.map(f => new Date(f.actualizada).getTime()));
-    return { leido: leido ? new Date(leido).toISOString() : null, filas: c.map(f => [f.sku, f.stock, f.titulo]), otros: [...new Set(filas.filter(f => !f.cubierta).map(f => f.sku))] };
+    return { leido: leido ? new Date(leido).toISOString() : null, filas: c.map(f => [f.sku, f.stock, f.titulo, f.propio]), otros: [...new Set(filas.filter(f => !f.cubierta).map(f => f.sku))] };
 }
 
 module.exports = async (req, res) => {

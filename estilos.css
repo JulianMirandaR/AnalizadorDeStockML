@@ -994,3 +994,4 @@ button.stat-card[aria-pressed="true"] .stat-label { color: inherit; }
 .comp-cambios { background: none; }
 .comp-table .corr-tr > td { white-space: normal; }
 #tab-competencia { gap: 1rem; }
+#results-body-nuevos td:nth-child(3) small { display: block; font: 400 0.88rem/1.3 Barlow, sans-serif; color: var(--suave); }

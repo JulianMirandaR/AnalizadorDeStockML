@@ -3,12 +3,13 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Analizador de Stock - Sistema vs MercadoLibre</title>
+    <title>Neumáticos Nuevos</title>
+    <script>try { document.documentElement.dataset.tema = localStorage.getItem('tema') === 'oscuro' ? 'oscuro' : 'claro'; } catch (e) { /* sin permiso: queda claro */ }</script>
     
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@700&display=swap" rel="stylesheet">
     
     <!-- Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -36,11 +37,6 @@
     <script src="https://cdn.jsdelivr.net/npm/fflate@0.8.2/umd/index.js"></script>
 </head>
 <body>
-    <div class="app-background">
-        <div class="blob blob-1"></div>
-        <div class="blob blob-2"></div>
-    </div>
-
     <!-- Barra superior: solo en pantallas chicas, abre el menú lateral -->
     <div class="nav-movil">
         <button type="button" id="nav-abrir" aria-label="Abrir menú" aria-controls="nav-lateral" aria-expanded="false"><i class="fa-solid fa-bars"></i></button>
@@ -49,104 +45,38 @@
     <div class="nav-fondo" id="nav-fondo"></div>
 
     <nav class="nav-lateral" id="nav-lateral" aria-label="Secciones">
-        <div class="nav-marca">
-            <span class="nav-logo"><i class="fa-solid fa-chart-line"></i></span>
-            <span>Neumáticos Nuevos<small>Gestión Mercado Libre</small></span>
-        </div>
-            <button type="button" class="tab-btn active" data-tab="inicio" aria-current="page">
-                <i class="fa-solid fa-house"></i><span>Inicio</span>
-            </button>
+        <div class="nav-marca">Neumáticos<br>Nuevos</div>
+            <button type="button" class="tab-btn active" data-tab="inicio" aria-current="page"><span>Inicio</span></button>
         <div class="nav-grupo">
-            <h2>Mercado Libre</h2>
-            <button type="button" class="tab-btn" data-tab="competencia">
-                <i class="fa-solid fa-scale-balanced"></i><span>Competencia ML</span>
-            </button>
-            <button type="button" class="tab-btn" data-tab="sinventas">
-                <i class="fa-solid fa-box-archive"></i><span>Sin ventas</span>
-            </button>
-            <button type="button" class="tab-btn" data-tab="costos">
-                <i class="fa-solid fa-coins"></i><span>Costos</span>
-            </button>
-            <button type="button" class="tab-btn" data-tab="publicidad">
-                <i class="fa-solid fa-bullhorn"></i><span>Product Ads</span>
-            </button>
-            <button type="button" class="tab-btn" data-tab="calidad">
-                <i class="fa-solid fa-star-half-stroke"></i><span>Calidad</span>
-            </button>
+            <h2>Todos los días</h2>
+            <button type="button" class="tab-btn" data-tab="competencia"><span>Competencia</span></button>
+            <button type="button" class="tab-btn" data-tab="nuevos"><span>Auditoría stock</span></button>
         </div>
         <div class="nav-grupo">
-            <h2>Stock y compras</h2>
-            <button type="button" class="tab-btn" data-tab="nuevos">
-                <i class="fa-solid fa-clipboard-check"></i><span>Auditoría Stock</span>
-            </button>
-            <button type="button" class="tab-btn" data-tab="restock-full">
-                <i class="fa-solid fa-truck-fast"></i><span>Envíos a Full</span>
-            </button>
-            <button type="button" class="tab-btn" data-tab="pedidos">
-                <i class="fa-solid fa-cart-shopping"></i><span>Pedidos</span>
-            </button>
+            <h2>Publicaciones</h2>
+            <button type="button" class="tab-btn" data-tab="publicidad"><span>Product Ads</span></button>
+            <button type="button" class="tab-btn" data-tab="costos"><span>Costos</span></button>
+            <button type="button" class="tab-btn" data-tab="calidad"><span>Calidad</span></button>
+            <button type="button" class="tab-btn" data-tab="sinventas"><span>Sin ventas</span></button>
         </div>
+        <div class="nav-grupo">
+            <h2>Compras y envíos</h2>
+            <button type="button" class="tab-btn" data-tab="restock-full"><span>Envíos a Full</span></button>
+            <button type="button" class="tab-btn" data-tab="pedidos"><span>Pedidos</span></button>
+        </div>
+        <div class="nav-tema" role="group" aria-label="Aspecto de la página"><button type="button" data-tema-a="claro">Claro</button><button type="button" data-tema-a="oscuro">Oscuro</button></div>
     </nav>
 
     <main class="dashboard">
         <div id="tab-inicio" class="tab-content active">
             <header class="ini-cabecera">
-                <h1>Inicio</h1>
-                <p>Elegí qué querés revisar.</p>
+                <h1 id="ini-fecha">Inicio</h1>
+                <div id="ini-estado" class="ini-estado" aria-live="polite" hidden></div>
             </header>
-            <section id="ini-estado" class="ini-estado" aria-live="polite" hidden></section>
-            <section id="ini-precios" class="ini-raros con-alerta" aria-label="Precios para revisar hoy" hidden></section>
-            <section id="ini-anuncios" class="ini-raros con-alerta" aria-label="Anuncios que más pierden" hidden></section>
-            <section>
-                <h2 class="ini-titulo">Mercado Libre</h2>
-                <div class="ini-grilla">
-                    <button type="button" class="ini-card" data-ir="competencia">
-                        <i class="fa-solid fa-scale-balanced"></i>
-                        <span><strong>Competencia ML</strong><em>Dónde podemos bajar el precio sin perder margen.</em></span>
-                        <i class="fa-solid fa-arrow-right ini-flecha"></i>
-                    </button>
-                    <button type="button" class="ini-card" data-ir="sinventas">
-                        <i class="fa-solid fa-box-archive"></i>
-                        <span><strong>Sin ventas</strong><em>Qué publicaciones no venden y qué conviene hacer.</em></span>
-                        <i class="fa-solid fa-arrow-right ini-flecha"></i>
-                    </button>
-                    <button type="button" class="ini-card" data-ir="costos">
-                        <i class="fa-solid fa-coins"></i>
-                        <span><strong>Costos</strong><em>Cuánto te queda en cada venta con los costos de tus proveedores.</em></span>
-                        <i class="fa-solid fa-arrow-right ini-flecha"></i>
-                    </button>
-                    <button type="button" class="ini-card" data-ir="publicidad">
-                        <i class="fa-solid fa-bullhorn"></i>
-                        <span><strong>Product Ads</strong><em>Qué anuncios conviene sacar, mover o subir de precio.</em></span>
-                        <i class="fa-solid fa-arrow-right ini-flecha"></i>
-                    </button>
-                    <button type="button" class="ini-card" data-ir="calidad">
-                        <i class="fa-solid fa-star-half-stroke"></i>
-                        <span><strong>Calidad</strong><em>Qué mejorar en cada publicación.</em></span>
-                        <i class="fa-solid fa-arrow-right ini-flecha"></i>
-                    </button>
-                </div>
-            </section>
-            <section>
-                <h2 class="ini-titulo">Stock y compras</h2>
-                <div class="ini-grilla">
-                    <button type="button" class="ini-card" data-ir="nuevos">
-                        <i class="fa-solid fa-clipboard-check"></i>
-                        <span><strong>Auditoría Stock</strong><em>Diferencias entre el sistema y Mercado Libre.</em></span>
-                        <i class="fa-solid fa-arrow-right ini-flecha"></i>
-                    </button>
-                    <button type="button" class="ini-card" data-ir="restock-full">
-                        <i class="fa-solid fa-truck-fast"></i>
-                        <span><strong>Envíos a Full</strong><em>Qué conviene mandar al depósito de Full.</em></span>
-                        <i class="fa-solid fa-arrow-right ini-flecha"></i>
-                    </button>
-                    <button type="button" class="ini-card" data-ir="pedidos">
-                        <i class="fa-solid fa-cart-shopping"></i>
-                        <span><strong>Pedidos</strong><em>Armado de pedidos a proveedores.</em></span>
-                        <i class="fa-solid fa-arrow-right ini-flecha"></i>
-                    </button>
-                </div>
-            </section>
+            <div class="ini-dos">
+                <section id="ini-precios" class="ini-seccion" aria-label="Competencia: precios para revisar hoy"><p class="ini-nota">Leyendo la competencia…</p></section>
+                <section id="ini-anuncios" class="ini-seccion" aria-label="Product Ads: anuncios que más pierden" hidden></section>
+            </div>
         </div>
 
         <div id="tab-publicidad" class="tab-content">
@@ -202,6 +132,7 @@
                 <h1>Calidad</h1>
                 <p>El puntaje que le da Mercado Libre a cada publicación y qué conviene mejorar. Los cambios los hacés vos en Mercado Libre.</p>
             </header>
+            <dl id="ca-cuenta-datos" class="cta-datos"></dl>
             <div id="ca-aviso" class="ini-aviso" role="status" hidden></div>
             <div id="ca-contenido" class="sv-contenido" hidden>
                 <div id="ca-grupos" class="sv-grupos" role="group" aria-label="Filtrar por mejora"></div>
@@ -232,6 +163,7 @@
                 <h1>Costos</h1>
                 <p>Subí los Excel de tus proveedores y mirá cuánto te queda en cada venta. No cambia nada en Mercado Libre.</p>
             </header>
+            <div id="co-raros"></div>
             <div id="co-aviso" class="ini-aviso" role="status"></div>
             <div id="co-contenido" class="sv-contenido" hidden>
                 <div id="co-zona" class="co-zona">
@@ -265,6 +197,7 @@
                 <h1>Sin ventas</h1>
                 <p>Publicaciones con stock que no vendieron en 90 días y qué conviene hacer. Los cambios los hacés vos en Mercado Libre.</p>
             </header>
+            <dl id="sv-cuenta-datos" class="cta-datos"></dl>
             <div id="sv-aviso" class="ini-aviso" role="status" hidden></div>
             <div id="sv-contenido" class="sv-contenido" hidden>
                 <div id="sv-grupos" class="sv-grupos" role="group" aria-label="Filtrar por motivo"></div>
@@ -299,7 +232,7 @@
             <header class="header">
                 <div class="brand">
                     <i class="fa-solid fa-clipboard-check"></i>
-                    <h1>Auditoría de Stock — Sistema vs Mercado Libre</h1>
+                    <h1>Auditoría stock</h1>
                 </div>
                 <p>Subí tu Excel de stock y se compara con tus cubiertas activas en Mercado Libre.</p>
             </header>
@@ -340,34 +273,34 @@
                 </div>
                 
                 <div class="stats-grid">
-                    <div class="stat-card">
+                    <button type="button" class="stat-card" data-filtro="bg-danger" aria-pressed="false">
                         <i class="fa-solid fa-triangle-exclamation text-danger"></i>
                         <div class="stat-info">
                             <span class="stat-value" id="stat-ml-mayor-nuevos">0</span>
-                            <span class="stat-label">ML mayor a Sistema</span>
+                            <span class="stat-label">Publicás de más</span>
                         </div>
-                    </div>
-                    <div class="stat-card">
+                    </button>
+                    <button type="button" class="stat-card" data-filtro="bg-success" aria-pressed="false">
                         <i class="fa-solid fa-plus-circle text-success"></i>
                         <div class="stat-info">
                             <span class="stat-value" id="stat-missing-ml-nuevos">0</span>
-                            <span class="stat-label">A publicar en ML</span>
+                            <span class="stat-label">Sin publicar</span>
                         </div>
-                    </div>
-                    <div class="stat-card">
+                    </button>
+                    <button type="button" class="stat-card" data-filtro="bg-warning" aria-pressed="false">
                         <i class="fa-solid fa-circle-exclamation text-warning"></i>
                         <div class="stat-info">
                             <span class="stat-value" id="stat-warning-nuevos">0</span>
-                            <span class="stat-label">Diferencias (<=2)</span>
+                            <span class="stat-label">Diferencia de 1 o 2</span>
                         </div>
-                    </div>
-                    <div class="stat-card">
+                    </button>
+                    <button type="button" class="stat-card" data-filtro="bg-info" aria-pressed="false">
                         <i class="fa-solid fa-boxes-stacked text-info"></i>
                         <div class="stat-info">
                             <span class="stat-value" id="stat-other-nuevos">0</span>
-                            <span class="stat-label">Otras diferencias</span>
+                            <span class="stat-label">Te falta publicar stock</span>
                         </div>
-                    </div>
+                    </button>
                 </div>
                 
                 <div class="table-container">
@@ -392,14 +325,13 @@
             <header class="header">
                 <div class="brand">
                     <i class="fa-solid fa-truck-ramp-box"></i>
-                    <h1>Planificación de Envíos a Full</h1>
+                    <h1>Envíos a Full</h1>
                 </div>
                 <p>Calcula y distribuye el reabastecimiento a Mercado Libre Full desde tus sucursales</p>
             </header>
 
             <section class="instructions-section">
-                <div class="instructions-card">
-                    <h2><i class="fa-solid fa-circle-info"></i> ¿Cómo funciona esta herramienta?</h2>
+                <details class="instructions-card"><summary>¿Cómo funciona esta herramienta?</summary>
                     <ul class="steps-list">
                         <li><span class="step-num">1</span> Sube el <strong>Reporte General de Stock de Full</strong> (el Excel que contiene las columnas: SKU, Unidades en camino a Full, Unidades en Full, etc.).</li>
                         <li><span class="step-num">2</span> Sube el <strong>Reporte de Stock del Sistema</strong> (el CSV/Excel consolidado con el stock local en Coronel Gil, Santiago Marzo y Santiago Marzo 1435).</li>
@@ -407,7 +339,7 @@
                         <li><span class="step-num">4</span> Configura el <strong>Stock Objetivo</strong> (la cantidad que deseas mantener en Full por cada artículo).</li>
                         <li><span class="step-num">5</span> El sistema evaluará el déficit (Objetivo - [Stock en Full + En camino]) y te sugerirá qué cantidad enviar y de qué sucursal retirarla.</li>
                     </ul>
-                </div>
+                </details>
             </section>
 
             <section class="upload-section">
@@ -536,14 +468,13 @@
             <header class="header">
                 <div class="brand">
                     <i class="fa-solid fa-scale-balanced"></i>
-                    <h1>Competencia en Mercado Libre</h1>
+                    <h1>Competencia</h1>
                 </div>
-                <p>Compará nuestro precio contra los competidores de cada neumático y detectá dónde podemos bajar sin perder margen</p>
+                <p>Tu precio contra el de los demás en cada cubierta. Tildá las que ya resolviste.</p>
             </header>
 
             <section class="instructions-section">
-                <div class="instructions-card">
-                    <h2><i class="fa-solid fa-circle-info"></i> ¿Cómo funciona?</h2>
+                <details class="instructions-card"><summary>¿Cómo funciona?</summary>
                     <ul class="steps-list" id="comp-pasos-auto" hidden>
                         <li><span class="step-num">1</span> Todas las mañanas se leen solos <strong>tus precios, tus costos y los de la competencia</strong>. No hay que subir nada.</li>
                         <li><span class="step-num">2</span> Mercado Libre muestra el precio de publicaciones de la misma cubierta y de quien gana el catálogo, <strong>sin decir quién vende</strong>. Si querés seguir a alguien en particular, cargalo con <strong>+ Competidor</strong>.</li>
@@ -555,16 +486,15 @@
                         <li><span class="step-num">3</span> En cada fila, cargá los <strong>links o MLA de los competidores</strong> con su precio. Quedan guardados en este navegador (podés exportarlos e importarlos en Excel).</li>
                         <li><span class="step-num">4</span> El sistema calcula lo que <strong>recibimos</strong> = precio − comisión ML − envío (valores reales sacados de nuestras ventas; si la publicación no tuvo ventas, se aproxima con la medida o el rodado) y te dice si <strong>podemos bajar para ganarle</strong> y que el neto siga quedando <strong>por encima del costo</strong>.</li>
                     </ul>
-                </div>
+                </details>
             </section>
 
             <section class="comp-cuentas">
-                <span class="comp-cuentas-label"><i class="fa-solid fa-store"></i> Cuenta de Mercado Libre:</span>
+                <span class="comp-cuentas-label">Cuenta</span>
                 <div class="comp-seg" id="comp-cuenta" role="group" aria-label="Cuenta de Mercado Libre">
                     <button type="button" data-cuenta="principal" class="active">Principal <small>NEUMÁTICOS NUEVOS</small></button>
                     <button type="button" data-cuenta="secundaria">Secundaria <small>JUAN CARLOS MARGARIA</small></button>
                 </div>
-                <p class="comp-cuentas-ayuda">Cada cuenta guarda su propio Excel de publicaciones; el stock y los competidores se comparten. Al subir el Excel se detecta solo de qué cuenta es: el de la secundaria no trae SKU y se empareja con el stock por medida, marca y modelo.</p>
             </section>
 
             <p id="comp-cargando" role="status"><i class="fa-solid fa-spinner fa-spin"></i> Leyendo tus precios y la competencia…</p>
@@ -598,36 +528,13 @@
             </section>
 
             <section class="results-section hidden" id="results-panel-comp">
-                <div class="results-header">
-                    <h2><i class="fa-solid fa-scale-balanced"></i> Nuestro precio vs. competencia <small class="comp-titulo-cuenta" id="comp-titulo-cuenta"></small></h2>
-                    <div class="results-actions">
-                        <button id="btn-comp-import" class="btn-secondary" title="Cargar competidores desde un Excel (SKU, Link o MLA, Vendedor, Precio)">
-                            <i class="fa-solid fa-file-import"></i> Importar competidores
-                        </button>
-                        <input type="file" id="file-comp-import" accept=".xlsx, .xls" hidden>
-                        <button id="btn-comp-export" class="btn-secondary" title="Respaldo de todos los competidores cargados">
-                            <i class="fa-solid fa-file-export"></i> Exportar competidores
-                        </button>
-                        <button id="btn-download-comp" class="btn-secondary">
-                            <i class="fa-solid fa-download"></i> Descargar análisis
-                        </button>
-                    </div>
-                </div>
-
                 <div class="comp-ml-bar">
                     <div class="comp-ml-estado">
-                        <img src="https://logodownload.org/wp-content/uploads/2018/10/mercado-libre-logo.png" alt="" class="comp-ml-logo">
                         <span id="comp-ml-estado">Verificando conexión con Mercado Libre...</span>
                     </div>
                     <div class="comp-ml-acciones">
                         <button id="btn-comp-ml-conectar" class="btn-secondary" hidden>
                             <i class="fa-solid fa-plug"></i> Conectar Mercado Libre
-                        </button>
-                        <button id="btn-comp-ml-buscar" class="btn-primary" disabled title="Busca en el catálogo de ML a todos los vendedores de cada neumático y actualiza los precios de los competidores cargados">
-                            <i class="fa-solid fa-magnifying-glass-dollar"></i> Buscar competidores en ML
-                        </button>
-                        <button id="btn-comp-uno-por-uno" class="btn-secondary" title="Abre en Mercado Libre, de a uno, los SKU que no tienen competidores. Pegás los links y quedan guardados para siempre">
-                            <i class="fa-solid fa-list-check"></i> Cargar uno por uno
                         </button>
                     </div>
                     <div class="comp-ml-progreso" id="comp-ml-progreso" hidden>
@@ -638,44 +545,38 @@
 
                 <div class="comp-aviso" id="comp-aviso-datos" hidden></div>
 
+                <details class="comp-mas">
+                    <summary>Descargar y cargar competidores a mano</summary>
+                    <div class="comp-ml-acciones">
+                        <button id="btn-download-comp" class="btn-secondary">
+                            <i class="fa-solid fa-download"></i> Descargar análisis
+                        </button>
+                        <button id="btn-comp-ml-buscar" class="btn-primary" disabled title="Busca en el catálogo de ML a todos los vendedores de cada neumático y actualiza los precios de los competidores cargados">
+                            <i class="fa-solid fa-magnifying-glass-dollar"></i> Buscar competidores en ML
+                        </button>
+                        <button id="btn-comp-uno-por-uno" class="btn-secondary" title="Abre en Mercado Libre, de a uno, los SKU que no tienen competidores. Pegás los links y quedan guardados para siempre">
+                            <i class="fa-solid fa-list-check"></i> Cargar uno por uno
+                        </button>
+                        <button id="btn-comp-import" class="btn-secondary" title="Cargar competidores desde un Excel (SKU, Link o MLA, Vendedor, Precio)">
+                            <i class="fa-solid fa-file-import"></i> Importar competidores
+                        </button>
+                        <input type="file" id="file-comp-import" accept=".xlsx, .xls" hidden>
+                        <button id="btn-comp-export" class="btn-secondary" title="Respaldo de todos los competidores cargados">
+                            <i class="fa-solid fa-file-export"></i> Exportar competidores
+                        </button>
+                    </div>
+                    <p class="comp-cuentas-ayuda">Cada cuenta guarda su propio Excel de publicaciones; el stock y los competidores se comparten. Al subir el Excel se detecta solo de qué cuenta es: el de la secundaria no trae SKU y se empareja con el stock por medida, marca y modelo.</p>
+                </details>
+
                 <details class="comp-cambios" id="comp-cambios" hidden>
                     <summary id="comp-cambios-resumen"></summary>
                     <div class="comp-cambios-body" id="comp-cambios-body"></div>
                 </details>
 
-                <div class="stats-grid">
-                    <div class="stat-card">
-                        <i class="fa-solid fa-users text-info"></i>
-                        <div class="stat-info">
-                            <span class="stat-value" id="stat-comp-con">0</span>
-                            <span class="stat-label">SKU con competidores</span>
-                        </div>
-                    </div>
-                    <div class="stat-card">
-                        <i class="fa-solid fa-arrow-trend-down text-success"></i>
-                        <div class="stat-info">
-                            <span class="stat-value" id="stat-comp-bajar">0</span>
-                            <span class="stat-label">Nos ganan y PODEMOS bajar</span>
-                        </div>
-                    </div>
-                    <div class="stat-card">
-                        <i class="fa-solid fa-ban text-danger"></i>
-                        <div class="stat-info">
-                            <span class="stat-value" id="stat-comp-no">0</span>
-                            <span class="stat-label">Nos ganan y NO conviene bajar</span>
-                        </div>
-                    </div>
-                    <div class="stat-card">
-                        <i class="fa-solid fa-trophy text-warning"></i>
-                        <div class="stat-info">
-                            <span class="stat-value" id="stat-comp-ganamos">0</span>
-                            <span class="stat-label">Ya somos los más baratos</span>
-                        </div>
-                    </div>
-                </div>
+                <div id="comp-grupos" class="sv-grupos" role="group" aria-label="Filtrar por lo que conviene hacer"></div>
 
                 <section class="config-section comp-filters">
-                    <input type="text" id="comp-buscar" placeholder="🔎 Buscar SKU, MLA o descripción...">
+                    <input type="text" id="comp-buscar" placeholder="Buscar medida, marca o SKU" aria-label="Buscar">
                     <label>
                         Ver:
                         <select id="comp-vista">
@@ -684,6 +585,9 @@
                             <option value="bajar">Podemos bajar</option>
                             <option value="no">No conviene bajar</option>
                             <option value="ganamos">Ya ganamos</option>
+                            <option value="hoy-pierden">Perdés plata y podés subir</option>
+                            <option value="hoy-suben">Podés subir y ganar más</option>
+                            <option value="hoy-bajan">Podés bajar y ser el más barato</option>
                             <option value="dificiles">Pierden plata: hay que decidir</option>
                             <option value="sin">Sin competidores</option>
                             <option value="pendientes">Pendientes (sin marcar como lista)</option>
@@ -713,11 +617,11 @@
                         <thead>
                             <tr>
                                 <th class="comp-tick" title="Tildá las publicaciones que ya revisaste o ajustaste: la fila queda en verde">Lista</th>
-                                <th>Producto</th>
-                                <th class="comp-num">Nuestro precio</th>
+                                <th>Cubierta</th>
+                                <th class="comp-num">Tu precio</th>
                                 <th class="comp-num">Te queda</th>
-                                <th>Competidores</th>
-                                <th>Sugerencia</th>
+                                <th>Vos entre los demás</th>
+                                <th>Qué hacer</th>
                             </tr>
                         </thead>
                         <tbody id="results-body-comp"></tbody>
@@ -731,7 +635,7 @@
             <header class="header">
                 <div class="brand">
                     <i class="fa-solid fa-cart-shopping"></i>
-                    <h1>Planificación de Pedidos</h1>
+                    <h1>Pedidos</h1>
                 </div>
                 <p>Lista de precios completa (todas las marcas, ordenada por medida) cruzada con ventas, stock y oportunidades para armar el pedido</p>
             </header>

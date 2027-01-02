@@ -2,7 +2,7 @@
 const CLAVE_MARGEN = 'corregir_precio_margen';
 const numeroEscrito = (t) => { const n = Number(String(t).replace(/[$%\s]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')); return String(t).trim() && Number.isFinite(n) ? n : null; };
 
-// p: el aviso { mla, precio, ref, titulo }. li: su fila. boton: el que la abrió.
+// p: el aviso { mla, precio, ref, titulo }; margen (opcional): con cuál empezar. li: su fila. boton: el que la abrió.
 function abrirCorreccion(li, p, boton) {
     const abierta = li.querySelector('.corr');
     if (abierta) { abierta.remove(); boton.textContent = 'Corregir precio'; return; }
@@ -10,7 +10,7 @@ function abrirCorreccion(li, p, boton) {
     const plata = (x) => '$\u00a0' + Math.round(x).toLocaleString('es-AR');
     let guardado = null; try { guardado = localStorage.getItem(CLAVE_MARGEN); } catch (e) { /* sin permiso */ }
     const caja = document.createElement('div'); caja.className = 'corr';
-    caja.innerHTML = `<div><label>Cuánto querés ganar sobre el costo (%)<input type="text" inputmode="decimal" data-margen value="${esc(guardado || '30')}"></label>
+    caja.innerHTML = `<div><label>Cuánto querés ganar sobre el costo (%)<input type="text" inputmode="decimal" data-margen value="${esc(p.margen != null ? String(p.margen).replace('.', ',') : guardado || '30')}"></label>
             <div class="corr-rapidos">${[10, 20, 30, 50].map(x => `<button type="button" data-rapido="${x}">${x}%</button>`).join('')}</div>
             <label>Costo con IVA de todo lo que incluye<input type="text" inputmode="decimal" data-costo placeholder="Buscando…"></label><small data-origen></small></div>
         <div data-cuenta aria-live="polite"></div>`;
@@ -65,7 +65,7 @@ function abrirCorreccion(li, p, boton) {
             cuenta.innerHTML = `<p class="corr-error">${esc(x.error || 'No se pudo cambiar el precio.')}</p><div class="corr-pie"><button type="button" data-otra>Volver a calcular</button></div>`;
             return;
         }
-        try { localStorage.setItem(CLAVE_MARGEN, String(margen).replace('.', ',')); } catch (e) { /* sin permiso */ }
+        if (p.margen == null) try { localStorage.setItem(CLAVE_MARGEN, String(margen).replace('.', ',')); } catch (e) { /* sin permiso */ }
         p.precio = x.precio; p.corregido = true;
         caja.remove(); boton.textContent = 'Corregir precio';
         li.children[1].innerHTML = `<b>${plata(x.precio)}</b><small class="corr-listo">Listo, ya está en Mercado Libre. Antes: ${plata(x.antes)}</small>`;

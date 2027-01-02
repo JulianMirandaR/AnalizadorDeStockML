@@ -39,7 +39,7 @@ function mostrarSeccion(tab) {
     tabBtns.forEach(b => { b.classList.toggle('active', b === btn); b.removeAttribute('aria-current'); });
     btn.setAttribute('aria-current', 'page');
     tabContents.forEach(c => c.classList.toggle('active', c.id === `tab-${btn.dataset.tab}`));
-    document.getElementById('nav-titulo').textContent = btn.textContent.trim();
+    document.getElementById('nav-titulo').textContent = btn.querySelector('span').textContent;
     abrirMenu(false);
     window.scrollTo(0, 0);
     document.dispatchEvent(new CustomEvent('seccion'));
@@ -57,9 +57,30 @@ document.getElementById('nav-fondo').addEventListener('click', () => abrirMenu(f
 document.addEventListener('keydown', e => { if (e.key === 'Escape') abrirMenu(false); });
 mostrarSeccion(location.hash.slice(1));
 
+// Aspecto claro u oscuro. Se guarda en este navegador; index.html lo aplica antes de mostrar la página.
+function elegirTema(tema) {
+    document.documentElement.dataset.tema = tema;
+    document.querySelectorAll('[data-tema-a]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.temaA === tema)));
+}
+document.querySelectorAll('[data-tema-a]').forEach(b => b.addEventListener('click', () => {
+    elegirTema(b.dataset.temaA);
+    try { localStorage.setItem('tema', b.dataset.temaA); } catch (e) { /* sin permiso: dura hasta recargar */ }
+}));
+elegirTema(document.documentElement.dataset.tema === 'oscuro' ? 'oscuro' : 'claro');
+
+// Cantidad para revisar al lado de una sección del menú
+function avisarEnMenu(tab, cantidad) {
+    const b = document.querySelector(`.tab-btn[data-tab="${tab}"]`); let s = b.querySelector('.nav-num');
+    if (!cantidad) { if (s) s.remove(); return; }
+    if (!s) { s = document.createElement('span'); s.className = 'nav-num'; b.append(s); }
+    s.textContent = Number(cantidad).toLocaleString('es-AR'); s.title = 'Para revisar';
+}
+
 // --- INICIO: resultado de la actualización diaria ---
 (function () {
-    const caja = document.getElementById('ini-estado');
+    const caja = document.getElementById('ini-estado'), lugarRaros = document.getElementById('co-raros');
+    const hoy = new Date().toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(',', '');
+    document.getElementById('ini-fecha').textContent = hoy[0].toUpperCase() + hoy.slice(1);
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const n = (x) => Number(x || 0).toLocaleString('es-AR');
     const cuando = (f) => new Date(f).toLocaleString('es-AR', { weekday: 'long', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -74,7 +95,8 @@ mostrarSeccion(location.hash.slice(1));
         const avisos = ((r.detalle && r.detalle.avisos) || []).join('; ');
         return r.estado === 'parcial' ? ['regular', `Actualizada en parte el ${cuando(r.fin)}${avisos ? ': ' + avisos : ''}`] : ['', `Actualizada el ${cuando(r.fin)}`];
     }
-    function datos(d) {
+    // Números de la cuenta: los de ventas van en Sin ventas y los de las publicaciones en Calidad
+    function datos(d, calidad) {
         const pend = d.sinVentasVisitasPendientes ? `, ${n(d.sinVentasVisitasPendientes)} por medir` : '';
         return [
             ['Unidades vendidas en 7 días', d.unidades7, `${n(d.unidades7Previas)} en los 7 anteriores`],
@@ -84,7 +106,7 @@ mostrarSeccion(location.hash.slice(1));
             ['Productos sin cuotas', d.skusSinCuotas, 'SKU con stock'],
             [`Menos de ${d.pocasFotosMenosDe} fotos`, d.pocasFotos, 'publicaciones'],
             ['Cambios de precio', d.cambiosPrecio, 'desde ayer']
-        ].map(([t, v, s]) => `<div><dt>${esc(t)}</dt><dd>${n(v)}<small>${esc(s)}</small></dd></div>`).join('');
+        ].filter((x, i) => (i >= 3 && i <= 5) === calidad).map(([t, v, s]) => `<div><dt>${esc(t)}</dt><dd>${n(v)}<small>${esc(s)}</small></dd></div>`).join('');
     }
     // --- Precios raros: los que la persona marcó como correctos no vuelven a aparecer mientras no cambie el precio ---
     const CLAVE_OK = 'precios_raros_ok';
@@ -111,8 +133,10 @@ mostrarSeccion(location.hash.slice(1));
             ${revisar.length ? `<details><summary>${n(revisar.length)} más caros que lo habitual, pueden estar bien</summary><ul>${revisar.map(filaRara).join('')}</ul></details>` : ''}
             ${ocultos ? `<button type="button" class="ini-raros-volver" data-volver>Volver a mostrar ${n(ocultos)} que marcaste como correctos</button>` : ''}</div>`;
     }
+    const raros = [];
+    const contarRaros = () => avisarEnMenu('costos', raros.filter(p => p.seguro && !p.corregido && !estaOk(p)).length);
     function conectarRaros(div, todos) {
-        const pintar = () => { const abierto = !!div.querySelector('details[open]'); div.innerHTML = htmlRaros(todos); const d = div.querySelector('details'); if (d) d.open = abierto; };
+        const pintar = () => { contarRaros(); const abierto = !!div.querySelector('details[open]'); div.innerHTML = htmlRaros(todos); const d = div.querySelector('details'); if (d) d.open = abierto; };
         div.addEventListener('click', (e) => {
             const b = e.target.closest('button'); if (!b) return;
             if (b.dataset.corregir) { const p = todos.find(x => x.mla === b.dataset.corregir); abrirCorreccion(b.closest('li'), p, b); return; }   // corregir_precio.js
@@ -141,10 +165,17 @@ mostrarSeccion(location.hash.slice(1));
         if (!r.ok) { caja.innerHTML = `<div class="ini-aviso">${esc(d.error || 'No se pudo cargar el resumen.')}</div>`; return; }
         caja.innerHTML = d.cuentas.map(c => {
             const [clase, texto] = estadoCorrida(c);
-            return `<div class="ini-cuenta"><div class="ini-cuenta-cab"><h2>${esc(c.nick || 'Cuenta ' + c.uid)}</h2><span class="${clase}">${esc(texto)}</span></div>${c.resumen ? `<dl class="ini-datos">${datos(c.resumen.datos)}</dl><div class="ini-raros-lugar"></div>` : ''}</div>`;
+            return `<p class="${clase}">${d.cuentas.length > 1 ? `${esc(c.nick || 'Cuenta ' + c.uid)}: ` : ''}${esc(texto)}</p>`;
         }).join('');
         const conResumen = d.cuentas.filter(c => c.resumen);
-        caja.querySelectorAll('.ini-raros-lugar').forEach((div, i) => conectarRaros(div, conResumen[i].resumen.datos.preciosRaros || []));
+        const numeros = (calidad) => conResumen.map(c => datos(c.resumen.datos, calidad)).join('');
+        document.getElementById('sv-cuenta-datos').innerHTML = numeros(false);
+        document.getElementById('ca-cuenta-datos').innerHTML = numeros(true);
+        raros.length = 0; lugarRaros.replaceChildren();
+        conResumen.forEach(c => {
+            const l = c.resumen.datos.preciosRaros || [], div = document.createElement('div');
+            raros.push(...l); lugarRaros.append(div); conectarRaros(div, l);
+        });
     }
     window.addEventListener('message', (e) => { if (e.origin === location.origin && e.data && e.data.tipo === 'ml-login' && e.data.ok) cargar(); });
     cargar();
@@ -414,7 +445,6 @@ if (btnProcess) btnProcess.addEventListener('click', () => {
             title: '¡Análisis Completado!',
             text: `Se encontraron ${finalResults.length} inconsistencias.`,
             icon: 'success',
-            confirmButtonColor: '#3b82f6'
         });
     }, 500); // Small delay for UX
 });
@@ -532,7 +562,7 @@ function renderTable() {
             
         tr.innerHTML = `
             <td><strong>${item.SKU}</strong></td>
-            <td><span style="font-size: 0.85rem; color: var(--text-secondary);">${item.Title || 'Sin detalle'}</span></td>
+            <td>${item.Title || 'Sin detalle'}</td>
             <td>${mlDisplay}</td>
             <td>${item['Stock Sistema']}</td>
             <td><span class="status-badge ${item._badgeClass}">${item.Motivo}</span></td>
@@ -730,7 +760,6 @@ btnProcessNuevos.addEventListener('click', () => {
             title: '¡Análisis Completado!',
             text: `Se encontraron ${finalResultsNuevos.length} inconsistencias.`,
             icon: 'success',
-            confirmButtonColor: '#3b82f6'
         });
     }, 500);
 });
@@ -831,7 +860,16 @@ function analizarDatosNuevos() {
     statsNuevos.other.textContent = cOther;
 }
 
+// Tocar una cantidad deja solo esas filas; tocarla de nuevo muestra todas. Lo escrito en cada fila se conserva.
+const filtrosNuevos = [...document.querySelectorAll('#results-panel-nuevos [data-filtro]')];
+function filtrarNuevos(clase) {
+    filtrosNuevos.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.filtro === clase)));
+    [...resultsBodyNuevos.rows].forEach(tr => { tr.hidden = !!clase && !tr.querySelector('.status-badge.' + clase); });
+}
+filtrosNuevos.forEach(b => b.addEventListener('click', () => filtrarNuevos(b.getAttribute('aria-pressed') === 'true' ? '' : b.dataset.filtro)));
+
 function renderTableNuevos() {
+    filtrarNuevos('');
     resultsBodyNuevos.innerHTML = '';
     
     finalResultsNuevos.sort((a, b) => {
@@ -861,7 +899,7 @@ function renderTableNuevos() {
                 </span>
                 ${stockInput}
             </td>
-            <td><span style="font-size: 0.85rem; color: var(--text-secondary);">${item.Title || 'Sin detalle'}</span></td>
+            <td>${item.Title || 'Sin detalle'}</td>
             <td>${mlDisplay}</td>
             <td>${item['Stock Sistema']}</td>
             <td><span class="status-badge ${item._badgeClass}">${item.Motivo}</span></td>
@@ -947,7 +985,7 @@ document.getElementById('btn-download-ml-planilla').addEventListener('click', as
         return;
     }
     const { isConfirmed } = await Swal.fire({
-        title: 'Elegí el Excel de Mercado Libre', icon: 'info', showCancelButton: true, confirmButtonText: 'Elegir archivo', cancelButtonText: 'Cancelar', confirmButtonColor: '#3b82f6',
+        title: 'Elegí el Excel de Mercado Libre', icon: 'info', showCancelButton: true, confirmButtonText: 'Elegir archivo', cancelButtonText: 'Cancelar',
         html: 'Mercado Libre solo acepta su propia planilla. Descargala de <b>Modificar publicaciones</b> con <b>SKU</b> y <b>Stock en tu depósito</b>, y acá se completa con el stock que cargaste.'
     });
     if (isConfirmed) fileMlNuevos.click();
@@ -1074,10 +1112,9 @@ function descargarPlanillaMl() {
         title: '¡Planilla lista!',
         html: `Se actualizó el stock de <strong>${changed}</strong> publicación/es en la planilla de ML (los SKU que editaste).` +
               `<br>El resto queda con su stock actual, así ML no lo modifica.` +
-              (notFound.length ? `<br><br><span style="color:#f59e0b;">No se encontraron en la planilla:</span> ${notFound.join(', ')}` : '') +
+              (notFound.length ? `<br><br><span style="color:var(--ojo);">No se encontraron en la planilla:</span> ${notFound.join(', ')}` : '') +
               `<br><br>Subila a Mercado Libre tal cual (Modificar publicaciones → subir Excel).`,
         icon: 'success',
-        confirmButtonColor: '#3b82f6'
     });
 }
 
@@ -1448,7 +1485,6 @@ btnProcessRestock.addEventListener('click', () => {
             title: '¡Planificación Completada!',
             text: `Se generaron sugerencias para ${finalResultsRestock.length} modelos.`,
             icon: 'success',
-            confirmButtonColor: '#3b82f6'
         });
     }, 500);
 });
@@ -1657,7 +1693,7 @@ function renderTableRestock() {
             <td style="text-align: center;">${item.Pendientes}</td>
             <td style="text-align: center; font-size: 0.9rem; color: var(--text-secondary);">${localDisplay}</td>
             <td style="text-align: center;">
-                <input type="number" min="0" value="${displayVal}" placeholder="0" class="restock-qty-input" data-sku="${item.SKU}" style="width: 70px; padding: 0.25rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-primary); color: var(--text-primary); text-align: center; font-family: inherit; font-weight: bold; border-color: rgba(255,255,255,0.25);">
+                <input type="number" min="0" value="${displayVal}" placeholder="0" class="restock-qty-input" data-sku="${item.SKU}" style="width: 70px; padding: 0.25rem; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-primary); color: var(--text-primary); text-align: center; font-family: inherit; font-weight: bold; border-color: var(--linea);">
             </td>
             <td><span class="status-badge ${item._badgeClass}" id="badge-${item.SKU.replace(/[^a-zA-Z0-9]/g, '_')}">${item.Sugerencia}</span></td>
         `;
@@ -1811,7 +1847,6 @@ btnDownloadRestock.addEventListener('click', () => {
             title: 'Sin elementos',
             text: 'No has ingresado ninguna unidad a enviar todavía.',
             icon: 'warning',
-            confirmButtonColor: '#3b82f6'
         });
         return;
     }
@@ -2645,14 +2680,14 @@ btnDownloadRestock.addEventListener('click', () => {
         resultsBody.innerHTML = '';
         pedidosResults.forEach(item => {
             const tr = document.createElement('tr');
-            if (item.enOferta) tr.style.borderLeft = '3px solid #a855f7';
-            else if (item.recommended > 0) tr.style.borderLeft = '3px solid #22c55e';
+            if (item.enOferta) tr.style.borderLeft = '3px solid var(--tinta)';
+            else if (item.recommended > 0) tr.style.borderLeft = '3px solid var(--bien)';
 
             let ofertaCell;
             if (item.enOferta) {
                 const ahorro = item.precioLista > 0 ? Math.round((item.precioOportunidad / item.precioLista - 1) * 100) : null;
                 const tip = (ahorro !== null ? `Precio de oportunidad vs. lista: ${ahorro >= 0 ? '+' : ''}${ahorro}% — ` : 'Precio de oportunidad — ') + (item.ofertaFuente || 'proveedor') + '. Reemplaza al precio de lista.';
-                ofertaCell = `<span title="${tip}" style="display:inline-block; padding:2px 8px; border-radius:10px; background:rgba(168,85,247,0.15); color:#a855f7; font-weight:600; font-size:0.8rem;"><i class="fa-solid fa-tags"></i> En oferta</span>`;
+                ofertaCell = `<span title="${tip}" style="display:inline-block; padding:2px 8px; border-radius:10px; background:var(--zona); color:var(--tinta); font-weight:600; font-size:0.8rem;"><i class="fa-solid fa-tags"></i> En oferta</span>`;
             } else {
                 ofertaCell = '<span style="color:var(--text-secondary);">—</span>';
             }
@@ -2665,14 +2700,14 @@ btnDownloadRestock.addEventListener('click', () => {
                 <td>${item.marca || '—'}</td>
                 <td>${item.modelo || '—'}</td>
                 <td style="text-align:center;">${item.dibujo === 'Taco'
-                    ? '<span style="display:inline-block; padding:2px 8px; border-radius:10px; background:rgba(245,158,11,0.15); color:#f59e0b; font-weight:600; font-size:0.78rem;">Taco</span>'
+                    ? '<span style="display:inline-block; padding:2px 8px; border-radius:10px; background:var(--ojof); color:var(--ojo); font-weight:600; font-size:0.78rem;">Taco</span>'
                     : (item.dibujo === 'Lisa' ? '<span style="color:var(--text-secondary); font-size:0.8rem;">Lisa</span>' : '—')}</td>
                 <td style="font-size:0.82rem; color:var(--text-secondary);">${item.desc}</td>
                 <td style="text-align:center;">${item.hasSales ? item.totalSold : '—'}</td>
                 <td style="text-align:center;">${item.hasStock ? item.sucursales : '—'}</td>
                 <td style="text-align:center;">${item.hasStock ? item.full : '—'}</td>
-                <td style="text-align:center;" title="Mercadería en camino (ya por recibirse). Se descuenta del pedido.">${item.hasStock && item.enCamino > 0 ? `<span style="color:#38bdf8; font-weight:600;">${item.enCamino}</span>` : (item.hasStock ? '0' : '—')}</td>
-                <td style="text-align:center;" title="${item.recommended > 0 ? `Necesidad calculada: ${item.needed} — redondeado a ${item.recommended}` : ''}"><strong style="color:${item.recommended > 0 ? '#22c55e' : 'inherit'};">${item.recommended || '—'}</strong></td>
+                <td style="text-align:center;" title="Mercadería en camino (ya por recibirse). Se descuenta del pedido.">${item.hasStock && item.enCamino > 0 ? `<span style="color:var(--tinta); font-weight:600;">${item.enCamino}</span>` : (item.hasStock ? '0' : '—')}</td>
+                <td style="text-align:center;" title="${item.recommended > 0 ? `Necesidad calculada: ${item.needed} — redondeado a ${item.recommended}` : ''}"><strong style="color:${item.recommended > 0 ? 'var(--bien)' : 'inherit'};">${item.recommended || '—'}</strong></td>
                 <td style="text-align:center;">${ofertaCell}</td>
                 <td style="text-align:center;">${item.costo > 0 ? '$' + fmt(item.costo) : '—'}</td>
                 <td style="text-align:center; font-size:0.78rem; color:var(--text-secondary);">${item.fuentePrecio || '—'}</td>
@@ -3229,7 +3264,7 @@ btnDownloadRestock.addEventListener('click', () => {
             `<tr><td><a href="https://articulo.mercadolibre.com.ar/MLA-${esc(p.mla.replace(/^MLA/i, ''))}" target="_blank" rel="noopener noreferrer">${esc(p.mla)}</a></td>` +
             `<td>${esc(p.title)}</td><td>${fmt$(p.precio)}</td><td>${esc(p.motivo)}</td></tr>`).join('');
         Swal.fire({
-            title: 'Publicaciones sin SKU', width: 900, confirmButtonColor: '#3b82f6',
+            title: 'Publicaciones sin SKU', width: 900,
             html: `<p style="font-size:.9rem;">No entran en la comparación. Si son neumáticos, revisá que la medida y el modelo del título coincidan con la descripción del stock.</p>
                 <div style="max-height:420px; overflow:auto; text-align:left;"><table class="comp-sin-sku"><thead><tr><th>MLA</th><th>Título</th><th>Precio</th><th>Motivo</th></tr></thead><tbody>${filas}</tbody></table></div>`
         });
@@ -3366,9 +3401,38 @@ btnDownloadRestock.addEventListener('click', () => {
         }
     }
 
+    // Los mismos grupos que Inicio (precios_hoy.js), como SKU
+    function gruposDeHoy() {
+        const g = preciosParaHoy(items.map(it => datosPrecio(it, evaluar(it)))), sku = (l) => new Set(l.map(f => f.sku));
+        return { pierden: sku(g.pierden), suben: sku(g.suben), bajan: sku(g.bajan), dificiles: g.dificiles };
+    }
+    function pintarGrupos() {
+        const g = gruposDeHoy(), total = items.filter(it => !chkSoloStock.checked || it.stock > 0).length;
+        $('comp-grupos').innerHTML = [['todos', 'Todas', total], ['hoy-pierden', 'Perdés plata', g.pierden.size], ['hoy-suben', 'Podés subir', g.suben.size], ['hoy-bajan', 'Podés bajar', g.bajan.size], ['dificiles', 'Hay que decidir', g.dificiles]]
+            .map(([v, t, n]) => `<button type="button" data-vista="${v}" aria-pressed="${v === selVista.value}"><span>${t}</span><b>${n.toLocaleString('es-AR')}</b></button>`).join('');
+    }
+    $('comp-grupos').addEventListener('click', (e) => {
+        const b = e.target.closest('button'); if (!b) return;
+        selVista.value = b.dataset.vista; render();
+        $('comp-grupos').querySelector('[aria-pressed="true"]').focus();
+    });
+    // Corregir precio: abre la cuenta debajo de la fila, con el margen que corresponde a lo sugerido
+    function corregirFila(boton, it, ev) {
+        const tr = boton.closest('tr'), abierta = tr.nextElementSibling;
+        if (abierta && abierta.classList.contains('corr-tr')) { abierta.remove(); boton.textContent = 'Corregir precio'; return; }
+        const n = document.createElement('tr'); n.className = 'corr-tr';
+        n.innerHTML = '<td colspan="6"><div class="ini-raros"><div class="corr-fila"><div></div><div></div></div></div></td>';
+        tr.after(n);
+        const fila = n.querySelector('.corr-fila');
+        if (it.nPubs > 1) fila.children[0].innerHTML = `<small>Cambia solo ${esc(it.mla)}, la más barata de tus ${it.nPubs} publicaciones de esta cubierta.</small>`;
+        const aMargen = (p) => (p * (1 - ev.com - ev.imp) - ev.envio) / ev.costo - 1;
+        const meta = ev.margen < 0 ? 0 : ev.estado === 'bajar' ? ev.margenObjetivoPct : ev.podriaSubir ? aMargen(ev.podriaSubir) : ev.margenPct;
+        abrirCorreccion(fila, { mla: it.mla, precio: it.precio, titulo: it.desc, margen: Math.max(0, Math.floor(meta * 1000) / 10) }, boton);   // corregir_precio.js
+    }
+
     function filasVisibles() {
         const q = inBuscar.value.trim().toLowerCase();
-        const vista = selVista.value;
+        const vista = selVista.value, paraHoy = gruposDeHoy();
         return items
             .map(it => ({ it, ev: evaluar(it) }))
             .filter(({ it, ev }) => {
@@ -3382,6 +3446,7 @@ btnDownloadRestock.addEventListener('click', () => {
                     case 'bajar': return ev.estado === 'bajar';
                     case 'no': return ev.estado === 'no';
                     case 'ganamos': return ev.estado === 'ganamos';
+                    case 'hoy-pierden': case 'hoy-suben': case 'hoy-bajan': return paraHoy[vista.slice(4)].has(it.sku);
                     case 'dificiles': { const f = datosPrecio(it, ev); return !f.visto && !!casoDificil(f); }
                     case 'pendientes': return !esLista(it.sku);
                     case 'listas': return esLista(it.sku);
@@ -3472,7 +3537,7 @@ btnDownloadRestock.addEventListener('click', () => {
                     ? `<span class="comp-muted" title="No se encontró el SKU en el stock del sistema: sin costo no se puede calcular el margen">Sin SKU</span>`
                     : `<span class="sku-cell"><strong>${esc(it.sku)}</strong>
                     <button type="button" class="copy-sku-btn" data-act="copy" data-sku="${esc(it.sku)}" title="Copiar SKU" aria-label="Copiar SKU"><i class="fa-regular fa-copy"></i></button></span>`}
-                    <div>${esc(it.desc)}</div>
+                    ${productoHtml(it.desc)}
                     <div class="comp-sub">Stock ${it.stock}${it.ventas != null ? ` · <span title="Neumáticos vendidos en Mercado Libre (cuenta principal) en los últimos ${CML.dias || 90} días">${it.ventas} ${it.ventas === 1 ? 'vendido' : 'vendidos'}</span>` : ''} · ${it.nPubs} ${it.nPubs === 1 ? 'publicación' : 'publicaciones'}</div></td>
                 <td class="comp-num"><strong>${fmt$(it.precio)}</strong>${it.enPromo ? ' <span class="comp-tag">promo</span>' : ''}${it.esKit ? ' <span class="comp-tag">kit c/u</span>' : ''}
                     <div class="comp-sub"><a href="${pubUrl}" target="_blank" rel="noopener noreferrer">${esc(it.mla)}</a></div>
@@ -3480,17 +3545,12 @@ btnDownloadRestock.addEventListener('click', () => {
                 <td class="comp-num"><strong class="${mColor}">${fmt$(ev.margen)}</strong> <span class="${mColor}">${fmtPct(ev.margenPct)}</span>
                     <div class="comp-sub">Recibimos ${fmt$(ev.recibimos)}<br>Costo ${fmt$(ev.costo)}</div>
                     <div class="comp-sub" title="Comisión: ${esc(it.comFuente)}&#10;Envío: ${esc(it.envioFuente)}">Com. ${fmtPct(ev.com)}${ev.imp ? ' + imp. ' + fmtPct(ev.imp) : ''}${it.comReal ? '' : '*'}<br>Envío ${fmt$(ev.envio)}${it.envioReal ? '' : '*'}</div></td>
-                <td class="comp-cell">${compsHtml(it, ev)}</td>
-                <td class="comp-sug">${lista ? '<span class="status-badge bg-success comp-lista-badge"><i class="fa-solid fa-check"></i> Lista</span>' : ''}${sugerenciaHtml(it, ev)}${catalogoHtml(it, ev)}</td>
+                <td class="comp-cell">${reglaHtml(it.precio, ev.comps.filter(c => c.precio > 0 && !c.viejo).map(c => c.precio))}${compsHtml(it, ev)}</td>
+                <td class="comp-sug">${lista ? '<span class="status-badge bg-success comp-lista-badge"><i class="fa-solid fa-check"></i> Lista</span>' : ''}${sugerenciaHtml(it, ev)}${catalogoHtml(it, ev)}${it.costoIva > 0 && ev.margen != null ? `<button type="button" class="bot" data-act="corregir" data-sku="${esc(it.sku)}">Corregir precio</button>` : ''}</td>
             </tr>`;
         }).join('') || `<tr><td colspan="6" style="text-align:center; color:var(--text-secondary);">No hay filas para este filtro.</td></tr>`;
 
-        // Estadísticas sobre todo el universo (respeta "solo con stock")
-        const all = items.filter(it => !chkSoloStock.checked || it.stock > 0).map(it => evaluar(it));
-        $('stat-comp-con').textContent = all.filter(e => e.comps.length).length;
-        $('stat-comp-bajar').textContent = all.filter(e => e.estado === 'bajar').length;
-        $('stat-comp-no').textContent = all.filter(e => e.estado === 'no').length;
-        $('stat-comp-ganamos').textContent = all.filter(e => e.estado === 'ganamos').length;
+        pintarGrupos();
         const nListas = items.filter(it => (!chkSoloStock.checked || it.stock > 0) && esLista(it.sku)).length;
         const optListas = selVista.querySelector('option[value="listas"]');
         if (optListas) optListas.textContent = `Listas (${nListas})`;
@@ -3533,7 +3593,6 @@ btnDownloadRestock.addEventListener('click', () => {
             showCancelButton: true,
             confirmButtonText: 'Guardar',
             cancelButtonText: 'Cancelar',
-            confirmButtonColor: '#3b82f6',
             didOpen: () => { const el = document.getElementById(comp ? 'cf-precio' : 'cf-ref'); if (el) { el.focus(); el.select(); } },
             preConfirm: () => {
                 const ref = parseRef(document.getElementById('cf-ref').value);
@@ -3565,6 +3624,7 @@ btnDownloadRestock.addEventListener('click', () => {
         const act = btn.dataset.act;
         const comp = (store[sku] || []).find(c => c.id === btn.dataset.id);
         if (act === 'copy') { copySku(sku, btn); return; }
+        if (act === 'corregir') { const it = items.find(x => x.sku === sku); corregirFila(btn, it, evaluar(it)); return; }
         if (act === 'add') editarComp(sku, null);
         else if (act === 'buscar') revisarSku(sku, null);
         else if (act === 'more') { expandidos.has(sku) ? expandidos.delete(sku) : expandidos.add(sku); render(); }
@@ -3713,7 +3773,6 @@ btnDownloadRestock.addEventListener('click', () => {
             confirmButtonText: progreso ? 'Guardar y siguiente' : 'Guardar',
             denyButtonText: 'Saltar',
             cancelButtonText: progreso ? 'Terminar' : 'Cancelar',
-            confirmButtonColor: '#3b82f6',
             didOpen: () => {
                 const a = document.getElementById('cf-abrir');
                 // con la cola: se abre solo en el primer intento; si el navegador lo bloquea queda el link
@@ -3895,10 +3954,10 @@ btnDownloadRestock.addEventListener('click', () => {
         if (cancelarMl) { cancelarMl = false; return; }   // se cortó para cambiar de cuenta: lo leído quedó guardado
         if (abortado) { Swal.fire('Búsqueda interrumpida', abortado, 'warning'); return; }
         if (errorExtension === 'verificacion') {
-            Swal.fire({ title: 'Mercado Libre pidió una verificación', icon: 'warning', confirmButtonColor: '#3b82f6',
+            Swal.fire({ title: 'Mercado Libre pidió una verificación', icon: 'warning',
                 html: 'Abrí <b>mercadolibre.com.ar</b> en otra pestaña, resolvé la verificación que te muestre y volvé a tocar <b>Buscar competidores en ML</b>. Lo que ya se leyó quedó guardado.' });
         } else if (errorExtension) {
-            Swal.fire({ title: 'La extensión no pudo terminar', icon: 'warning', confirmButtonColor: '#3b82f6',
+            Swal.fire({ title: 'La extensión no pudo terminar', icon: 'warning',
                 html: `Motivo: ${esc(errorExtension)}.<br>Recargá esta página y la extensión (chrome://extensions) y probá de nuevo.` });
         }
         const consultadosMl = Object.values(resumen.motivos).reduce((a, b) => a + b, 0);
@@ -3919,7 +3978,7 @@ btnDownloadRestock.addEventListener('click', () => {
                 mlBloqueado = true;
                 pintarBloqueoMl();
                 if (!automatica) Swal.fire({
-                    title: 'Mercado Libre bloqueó la búsqueda automática', icon: 'warning', width: 640, confirmButtonColor: '#3b82f6',
+                    title: 'Mercado Libre bloqueó la búsqueda automática', icon: 'warning', width: 640,
                     html: `<div style="text-align:left; font-size:.92rem;">ML ya no deja que nuestra app consulte qué otros vendedores hay en cada catálogo ` +
                         `(responde <b>403 UNAUTHORIZED</b>). No es un error del sistema: es una restricción de Mercado Libre.<br><br>` +
                         `Usá <b>Cargar uno por uno</b>: se abre cada producto en Mercado Libre, pegás los links de los competidores y quedan guardados para las próximas veces. ` +
@@ -3945,11 +4004,11 @@ btnDownloadRestock.addEventListener('click', () => {
             title: 'Búsqueda terminada',
             html: `Se encontraron competidores para <b>${resumen.conComp}</b> SKU (${resumen.nuevos} publicaciones nuevas).` +
                 (resumen.actualizados ? `<br>Se actualizó el precio de <b>${resumen.actualizados}</b> competidores cargados a mano.` : '') +
-                (resumen.noActualizables ? `<br><span style="color:#b45309;">${resumen.noActualizables} competidores cargados a mano no están en el catálogo de ML: su precio no se puede actualizar solo (editalo a mano si cambió).</span>` : '') +
+                (resumen.noActualizables ? `<br><span style="color:var(--ojo);">${resumen.noActualizables} competidores cargados a mano no están en el catálogo de ML: su precio no se puede actualizar solo (editalo a mano si cambió).</span>` : '') +
                 (resumen.sinComp ? `<br>${resumen.sinComp} SKU están en catálogo pero sin otros vendedores.` : '') +
-                (resumen.sinCatalogo.length ? `<br><span style="color:#b45309;">${resumen.sinCatalogo.length} SKU no están en el catálogo de ML: a esos hay que cargarles los competidores a mano.</span>` : '') +
-                (resumen.errores ? `<br><span style="color:#ef4444;">${resumen.errores} SKU no se pudieron consultar (probá de nuevo).</span>` : ''),
-            icon: resumen.errores ? 'warning' : 'success', confirmButtonColor: '#3b82f6'
+                (resumen.sinCatalogo.length ? `<br><span style="color:var(--ojo);">${resumen.sinCatalogo.length} SKU no están en el catálogo de ML: a esos hay que cargarles los competidores a mano.</span>` : '') +
+                (resumen.errores ? `<br><span style="color:var(--mal);">${resumen.errores} SKU no se pudieron consultar (probá de nuevo).</span>` : ''),
+            icon: resumen.errores ? 'warning' : 'success'
         });
     }
 
@@ -3975,11 +4034,11 @@ btnDownloadRestock.addEventListener('click', () => {
         } catch (e) { diag = { error: e.message }; }
         const motivos = Object.entries(resumen.motivos).map(([m, n]) => `<li>${n} SKU: ${esc(MOTIVOS[m] || m)}</li>`).join('');
         Swal.fire({
-            title: 'No se encontraron competidores', icon: 'warning', width: 760, confirmButtonColor: '#3b82f6',
+            title: 'No se encontraron competidores', icon: 'warning', width: 760,
             html: `<div style="text-align:left; font-size:.9rem;">Ningún SKU trajo competidores. Lo que respondió Mercado Libre:` +
                 `<ul style="margin:.5rem 0 1rem 1.2rem;">${motivos || '<li>sin detalle</li>'}</ul>` +
                 `Diagnóstico con la publicación <b>${esc(it.mla)}</b> (${esc(it.sku)}). Sacale una captura y mandásela a quien mantiene el sistema:` +
-                `<pre style="max-height:300px; overflow:auto; background:#f3f4f6; padding:.6rem; border-radius:6px; font-size:.72rem; white-space:pre-wrap;">${esc(JSON.stringify(diag, null, 1))}</pre></div>`
+                `<pre style="max-height:300px; overflow:auto; background:var(--zona); padding:.6rem; border-radius:6px; font-size:.72rem; white-space:pre-wrap;">${esc(JSON.stringify(diag, null, 1))}</pre></div>`
         });
     }
 
@@ -4101,10 +4160,10 @@ btnDownloadRestock.addEventListener('click', () => {
         Swal.fire({
             title: '¡Listo!',
             html: `Se armaron <b>${items.length}</b> SKU a partir de ${pubs.length} publicaciones.` +
-                (sinCosto ? `<br><span style="color:#b45309;">${sinCosto} SKU no están en el stock del sistema (sin costo).</span>` : '') +
+                (sinCosto ? `<br><span style="color:var(--ojo);">${sinCosto} SKU no están en el stock del sistema (sin costo).</span>` : '') +
                 `<br>Comisión real en <b>${items.filter(i => i.comReal).length}</b> SKU y envío real en <b>${items.filter(i => i.envioReal).length}</b>; el resto es aproximado (marcado con *).` +
                 `<br><br>${cargados ? `Hay competidores guardados para <b>${cargados}</b> SKU.` : 'Todavía no hay competidores cargados: usá el botón <b>+ Competidor</b> en cada fila o <b>Importar competidores</b>.'}`,
-            icon: 'success', confirmButtonColor: '#3b82f6'
+            icon: 'success'
         });
     });
 
@@ -4123,7 +4182,7 @@ btnDownloadRestock.addEventListener('click', () => {
                 'Vendedor': c.vendedor || '', 'Precio': c.precio || '', 'Fecha precio': c.fecha || ''
             }));
         });
-        if (!rows.length) { Swal.fire({ title: 'Sin competidores', text: 'Todavía no cargaste ningún competidor.', icon: 'info', confirmButtonColor: '#3b82f6' }); return; }
+        if (!rows.length) { Swal.fire({ title: 'Sin competidores', text: 'Todavía no cargaste ningún competidor.', icon: 'info' }); return; }
         const ws = XLSX.utils.json_to_sheet(rows);
         ws['!cols'] = [{ wch: 14 }, { wch: 40 }, { wch: 60 }, { wch: 16 }, { wch: 20 }, { wch: 12 }, { wch: 12 }];
         const wb = XLSX.utils.book_new();
@@ -4203,9 +4262,9 @@ btnDownloadRestock.addEventListener('click', () => {
                 if (items.length) render();
                 const k = (t) => cambios.filter(x => x.tipo === t).length;
                 Swal.fire({
-                    title: 'Importado', icon: 'success', confirmButtonColor: '#3b82f6',
+                    title: 'Importado', icon: 'success',
                     html: `Se cargaron <b>${n}</b> competidores para <b>${porSku.size}</b> SKU.` +
-                        (cambios.length ? `<br><br>Respecto de la carga anterior: <b style="color:#10b981;">${k('bajo')} bajaron</b> · <b style="color:#ef4444;">${k('subio')} subieron</b> · ${k('nuevo')} nuevos · ${k('salio')} ya no están.<br><small>Los que cambiaron muestran una flecha ↓/↑ al lado del precio y están en el panel de cambios.</small>` : '')
+                        (cambios.length ? `<br><br>Respecto de la carga anterior: <b style="color:var(--bien);">${k('bajo')} bajaron</b> · <b style="color:var(--mal);">${k('subio')} subieron</b> · ${k('nuevo')} nuevos · ${k('salio')} ya no están.<br><small>Los que cambiaron muestran una flecha ↓/↑ al lado del precio y están en el panel de cambios.</small>` : '')
                 });
             } catch (err) {
                 console.error(err);
@@ -4218,7 +4277,7 @@ btnDownloadRestock.addEventListener('click', () => {
     // Descargar el análisis completo: Excel con 3 hojas (Resumen, Por SKU, Competidores)
     $('btn-download-comp').addEventListener('click', () => {
         const filas = filasVisibles();
-        if (!filas.length) { Swal.fire({ title: 'Sin datos', text: 'No hay filas para exportar.', icon: 'warning', confirmButtonColor: '#3b82f6' }); return; }
+        if (!filas.length) { Swal.fire({ title: 'Sin datos', text: 'No hay filas para exportar.', icon: 'warning' }); return; }
         const XLib = window.XLSXStyle || XLSX;
         const conEstilo = !!window.XLSXStyle;
         const ESTADO = { bajar: 'Podemos bajar', no: 'No conviene bajar', ganamos: 'Ya somos más baratos', sincosto: 'Sin costo', sinprecio: 'Falta precio del competidor', sin: 'Sin competidores' };
@@ -4396,7 +4455,7 @@ btnDownloadRestock.addEventListener('click', () => {
     function avisarPrecios() {
         const caja = $('ini-precios');
         if (!deApp || !deApp.competencia) { caja.hidden = true; return; }
-        pintarPreciosHoy(caja, itemsDeApp().map(it => datosPrecio(it, evaluar(it))), fmtFechaHora(deApp.competencia));
+        avisarEnMenu('competencia', pintarPreciosHoy(caja, itemsDeApp().map(it => datosPrecio(it, evaluar(it))), fmtFechaHora(deApp.competencia)));
     }
     $('ini-precios').addEventListener('click', (e) => {
         const b = e.target.closest('button[data-sku], button[data-ver]');

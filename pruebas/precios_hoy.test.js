@@ -30,3 +30,14 @@ test('las que no se arreglan subiendo: qué hacer con cada una', () => {
     for (const x of [{ margen: 1 }, { margen: null }, { stock: 0 }, { hasta: 120 }]) assert.equal(casoDificil(d(x)), null);
     assert.equal(preciosParaHoy([d({}), d({ visto: true }), d({ hasta: 120, rival: { precio: 121 } })]).dificiles, 1);
 });
+
+test('medida en grande y lugar entre los demás', () => {
+    const { partirMedida, reglaHtml } = require('../precios_hoy.js');
+    assert.deepEqual(partirMedida('215/50R17 SPORT 95W'), { medida: '215/50 R17', resto: 'SPORT 95W' });
+    assert.deepEqual(partirMedida('Cubierta 205/75 R16C Marca'), { medida: '205/75 R16C', resto: 'Cubierta Marca' });
+    assert.equal(partirMedida('Kit 2 amortiguadores').medida, null);
+    assert.equal(reglaHtml(100, []), '');
+    assert.match(reglaHtml(100, [90, 120]), /1 más barato, desde \$\s90/);
+    assert.match(reglaHtml(100, [110, 120]), /Sos el más barato\. Sigue \$\s110/);
+    assert.match(reglaHtml(100, [100, 120]), /Igual que el más barato/);
+});

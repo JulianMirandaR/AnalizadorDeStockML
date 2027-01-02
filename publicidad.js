@@ -169,14 +169,13 @@ if (typeof document !== 'undefined') (function () {
         } catch (e) { return; }
         if (este !== pedido) return;
         const { lista, pierden } = d && d.activa && !d.sinDatos ? anunciosQuePierden(desarmar(d)) : { lista: [] };
+        avisarEnMenu('publicidad', lista.length);   // app.js
         caja.hidden = !lista.length;
         if (!lista.length) return;
         const cuenta = d.cuentas.length > 1 ? d.cuentas.find(c => c.uid === d.cuenta) : null, uno = lista.length === 1;
-        caja.innerHTML = `<h3>${uno ? 'Un anuncio perdió' : `${n(lista.length)} anuncios perdieron`} ${plata(pierden)}${cuenta ? ` en ${esc(cuenta.nick || cuenta.uid)}` : ''}</h3>
-            <p>Del ${fecha(d.desde)} al ${fecha(d.hasta)}. ${uno ? '' : lista.length > EN_INICIO ? `Estos son los ${EN_INICIO} que más pierden. ` : ''}Los cambios los hacés vos en Mercado Libre.</p>
-            <ul>${lista.slice(0, EN_INICIO).map(f => `<li><div><a href="${esc(link(f))}" target="_blank" rel="noopener">${esc(f.titulo || f.mla)}</a><small>${esc(f.sku || 'Sin SKU')} · ${esc(f.mla)}</small></div>
-                <div>${esc(f.hacer)}</div><div class="ini-perdida"><b>${plata(f.resultado)}</b><small>gastó ${plata(f.gasto)}</small></div></li>`).join('')}</ul>
-            <button type="button">Ver todos en Product Ads</button>`;
+        caja.innerHTML = `<div class="cab"><h2>Product Ads</h2></div><p class="ads-total">${uno ? 'Un anuncio perdió' : `${n(lista.length)} anuncios perdieron`} <b class="t-mal">${plata(Math.abs(pierden))}</b>${cuenta ? ` en ${esc(cuenta.nick || cuenta.uid)}` : ''} del ${fecha(d.desde)} al ${fecha(d.hasta)}.</p>
+            ${lista.slice(0, EN_INICIO).map(f => `<div class="ad"><div><a href="${esc(link(f))}" target="_blank" rel="noopener">${esc(f.titulo || f.mla)}</a><b class="t-mal">${plata(f.resultado)}</b></div><p>${esc(f.hacer)}</p></div>`).join('')}
+            <button type="button" class="bot">${uno ? 'Ver el anuncio' : `Ver los ${n(lista.length)} anuncios`}</button>`;
         caja.querySelector('button').addEventListener('click', () => {
             verTodos = true; cargada = false;
             $('pa-buscar').value = ''; $('pa-orden').value = 'resultado';
@@ -185,6 +184,7 @@ if (typeof document !== 'undefined') (function () {
     }
     const enInicio = () => { if ($('tab-inicio').classList.contains('active')) avisarEnInicio(); };
     document.addEventListener('seccion', enInicio);
+    if (!$('tab-inicio').classList.contains('active')) avisarEnInicio();   // para el número del menú
 
     const refiltrar = () => { visibles = POR_PAGINA; pintar(); };
     let demora;

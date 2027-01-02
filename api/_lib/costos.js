@@ -50,10 +50,18 @@ const sinTildes = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036
 const POCO_COSTO = 0.42; // en Etman el costo ronda el 55-65% del precio: si no llega a esto, suelen ser varias unidades
 // Señales de que el producto de la lista no es el que se vende
 const medida = (t) => { const m = sinTildes(t).match(/(\d{3})\s*[/\s]\s*(\d{2})\s*[/\s]?\s*Z?R?\s*-?\s*(\d{2})(?!\d)/); return m ? `${m[1]}/${m[2]} R${m[3]}` : null; };
-const hojaTitulo = (t) => { const m = sinTildes(t).match(/(\d)\s*(?:RA|DA|TA|ER|°|º)\.?\s*HOJA/) || sinTildes(t).match(/HOJA\s*(\d)\b/); return m ? m[1] : null; };
+const hojaTitulo = (t) => { const m = sinTildes(t).match(/(\d{1,2})\s*(?:RA|DA|TA|ER|°|º)\.?\s*HOJA/) || sinTildes(t).match(/HOJA\s*(\d{1,2})\b/); return m ? m[1] : null; };
+const hojaLista = (d) => (String(d).match(/^(\d{1,2})\*/) || [])[1];
+// ¿El producto de la lista es el mismo que dice el título? Solo sí cuando hay algo que lo confirme.
+function mismoProducto(titulo, prov, detalle) {
+    if (prov === 'asicha') { const h = hojaLista(detalle); return !!h && h === hojaTitulo(titulo); }
+    if (medida(titulo) || medida(detalle)) return medida(titulo) === medida(detalle);
+    const palabra = sinTildes(detalle).match(/[A-Z]{4,}/);
+    return !!palabra && sinTildes(titulo).includes(palabra[0].replace(/E?S$/, ''));
+}
 function dudaDe(p, prov, detalle, costo, unaSupuesta) {
     if (prov === 'stock') { const a = medida(p.titulo), b = medida(detalle); if (a && b && a !== b) return `El SKU es de otra medida: ${b}`; }
-    if (prov === 'asicha') { const a = hojaTitulo(p.titulo), b = (String(detalle).match(/^(\d)\*/) || [])[1]; if (a && b && a !== b) return `El SKU es de la hoja ${b} y el título dice ${a}`; }
+    if (prov === 'asicha') { const a = hojaTitulo(p.titulo), b = hojaLista(detalle); if (a && b && a !== b) return `El SKU es de la hoja ${b} y el título dice ${a}`; }
     if (prov === 'etman' && unaSupuesta && p.precio > 0 && costo < p.precio * POCO_COSTO) return 'Parece traer más de una unidad';
     return null;
 }
@@ -224,4 +232,4 @@ async function costoDePublicacion(mla) {
     return { ...(pubs.length ? cruzar(pubs, listas, reglas('correcciones'))[0] : {}), cargos: { ...CARGOS, ...reglas('cargos') } };
 }
 
-module.exports = { costoDePublicacion, PROVEEDORES, CARGOS, ganancia, guardarCorreccion, guardarCargos, preparar, costoDe, unidadesTitulo, medida, partirSku, cruzar, grupoDe, guardarLista, guardarReglas, listar };
+module.exports = { mismoProducto, costoDePublicacion, PROVEEDORES, CARGOS, ganancia, guardarCorreccion, guardarCargos, preparar, costoDe, unidadesTitulo, medida, partirSku, cruzar, grupoDe, guardarLista, guardarReglas, listar };

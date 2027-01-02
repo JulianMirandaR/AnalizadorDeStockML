@@ -4,7 +4,8 @@
 const db = require('../api/_lib/db');
 const cuentas = require('../api/_lib/cuentas');
 const ml = require('../api/_lib/ml');
-const { preciosRaros } = require('../api/_lib/precios');
+const { preciosRaros, descartarConCosto } = require('../api/_lib/precios');
+const costos = require('../api/_lib/costos');
 const { pendientes } = require('../api/_lib/calidad');
 const publicidad = require('../api/_lib/publicidad');
 const competencia = require('../api/_lib/competencia');
@@ -279,7 +280,15 @@ async function buscarPreciosRaros(uid) {
     const filas = await db.q(`select mla, uid, sku, titulo, precio::float as precio from publicaciones where estado = 'active'`);
     const antes = await db.q(`select distinct on (mla) mla, antes::float as antes from cambios
         where uid = $1 and campo = 'precio' and antes is not null and fecha > now() - interval '20 hours' order by mla, fecha`, [uid]);
-    return preciosRaros(filas, Object.fromEntries(antes.map(a => [a.mla, a.antes]))).filter(r => r.uid === String(uid)).slice(0, 100);
+    const raros = preciosRaros(filas, Object.fromEntries(antes.map(a => [a.mla, a.antes]))).filter(r => r.uid === String(uid));
+    if (!raros.some(r => r.tipo === 'barato')) return raros.slice(0, 100);
+    let porMla = {};
+    try {
+        await costos.preparar();
+        const l = await costos.listar(uid), i = l.campos.indexOf('mla');
+        porMla = Object.fromEntries(l.filas.map(f => [f[i], Object.fromEntries(l.campos.map((c, k) => [c, f[k]]))]));
+    } catch (e) { console.error('precios raros sin costos:', e.message); }   // sin costos se avisan todos
+    return descartarConCosto(raros, porMla, costos.mismoProducto).slice(0, 100);
 }
 
 async function armarResumen(uid) {

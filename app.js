@@ -98,7 +98,7 @@ mostrarSeccion(location.hash.slice(1));
         return 'Muy por encima del resto de tus publicaciones';
     }
     const filaRara = (p) => `<li data-mla="${esc(p.mla)}"><div><a href="https://articulo.mercadolibre.com.ar/${esc(p.mla.replace(/^MLA/, 'MLA-'))}" target="_blank" rel="noopener">${esc(p.titulo)}</a><small>${esc(p.sku || 'Sin SKU')} · ${esc(p.mla)}</small></div>
-        <div><b>${plata(p.precio)}</b><small>${esc(motivo(p))}</small></div><div class="ini-botones"><button type="button" class="principal" data-corregir="${esc(p.mla)}" aria-label="Corregir el precio de ${esc(p.titulo)}">Corregir precio</button><button type="button" data-ok="${esc(p.mla)}" aria-label="El precio de ${esc(p.titulo)} está bien">Está bien</button></div></li>`;
+        <div><b>${plata(p.precio)}</b><small>${esc(motivo(p))}</small>${p.pierde ? `<small class="ini-ojo">Perdés ${plata(p.pierde)} por venta</small>` : ''}${p.lista ? `<small class="ini-ojo">En tu lista ese SKU es: ${esc(p.lista)}</small>` : ''}</div><div class="ini-botones"><button type="button" class="principal" data-corregir="${esc(p.mla)}" aria-label="Corregir el precio de ${esc(p.titulo)}">Corregir precio</button><button type="button" data-ok="${esc(p.mla)}" aria-label="El precio de ${esc(p.titulo)} está bien">Está bien</button></div></li>`;
     function htmlRaros(todos) {
         todos = todos.filter(p => !p.corregido);
         const l = todos.filter(p => !estaOk(p)), ocultos = todos.length - l.length;

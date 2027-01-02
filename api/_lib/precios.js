@@ -42,4 +42,17 @@ function preciosRaros(filas, anteriores = {}) {
     return salida.sort((a, b) => (a.tipo === 'caro') - (b.tipo === 'caro') || veces(b) - veces(a));
 }
 
-module.exports = { preciosRaros };
+// Un barato que deja buena ganancia con el costo de tus listas no es un error, siempre que la lista hable del mismo
+// producto: si el SKU es de otra cosa, ese costo no prueba nada y se avisa qué dice la lista.
+// costos: { mla: { grupo, queda, prov, detalle, manual } }
+function descartarConCosto(raros, costos, mismoProducto) {
+    return raros.flatMap(r => {
+        const c = costos[r.mla];
+        if (r.tipo !== 'barato' || !c || c.costo == null) return [r];
+        const mismo = c.manual || mismoProducto(r.titulo, c.prov, c.detalle);
+        if (!mismo) return [c.detalle ? { ...r, lista: c.detalle } : r];
+        return c.grupo === 'bien' ? [] : [c.queda < 0 ? { ...r, pierde: -c.queda } : r];
+    });
+}
+
+module.exports = { preciosRaros, descartarConCosto };

@@ -33,7 +33,7 @@ function abrirCorreccion(li, p, boton) {
         if (!r.ok) { cuenta.innerHTML = `<p class="corr-error">${esc(d.error || 'No se pudo calcular. Probá de nuevo.')}</p>`; return; }
         if (!costoManual) {
             inCosto.value = d.costo ? Math.round(d.costo).toLocaleString('es-AR') : ''; inCosto.placeholder = 'Escribí el costo';
-            $('[data-origen]').textContent = d.costo ? `Sale de tus listas${d.cant > 1 ? `, por ${d.cant} unidades` : ''}. Podés cambiarlo.` : 'No está en tus listas: escribilo para hacer la cuenta.';
+            $('[data-origen]').textContent = d.costo ? `Sale de tus listas${d.detalle ? `: ${d.detalle}` : ''}${d.cant > 1 ? `, por ${d.cant} unidades` : ''}. Si no es este producto, cambialo.` : 'No está en tus listas: escribilo para hacer la cuenta.';
         }
         if (d.falta) { cuenta.innerHTML = '<p>Falta el costo para calcular el precio.</p>'; return; }
         pintar(d);

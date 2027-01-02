@@ -997,3 +997,12 @@ button.stat-card[aria-pressed="true"] .stat-label { color: inherit; }
 #results-body-nuevos td:nth-child(3) small { display: block; font: 400 0.88rem/1.3 Barlow, sans-serif; color: var(--suave); }
 .ca-ir { display: inline-block; margin-top: 0.6rem; padding: 0.4rem 0.8rem; border: 1px solid var(--tinta); border-radius: 6px; color: var(--tinta); font-weight: 600; text-decoration: none; }
 .ca-ir:hover, .ca-ir:focus-visible { background: var(--tinta); color: var(--sobre); }
+.sv-stock { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 2rem; padding: 1rem 1.2rem; background: var(--zona); border-radius: 8px; }
+.sv-stock h2 { margin: 0; }
+.sv-stock p { margin: 0.2rem 0 0; color: var(--suave); max-width: 38ch; }
+.sv-stock dl { display: flex; flex-wrap: wrap; gap: 0.8rem 2rem; margin: 0; flex: 1 1 320px; }
+.sv-stock dt { color: var(--suave); }
+.sv-stock dd { margin: 0; font-weight: 600; }
+.sv-stock dd small { display: block; font-weight: 400; color: var(--suave); overflow-wrap: anywhere; }
+.sv-stock ul { flex-basis: 100%; margin: 0; padding: 0; list-style: none; }
+.sv-stock ul:empty { display: none; }

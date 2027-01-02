@@ -1,5 +1,5 @@
 // Listas de costos de los proveedores, para la pantalla "Costos".
-// GET ?cuenta=ID: publicaciones con su costo.  POST (JSON comprimido con gzip): { proveedor, archivo, filas, confirmar } { proveedor, reglas }, { cargos } o { correccion }.
+// GET ?cuenta=ID: publicaciones con su costo.  POST (JSON comprimido con gzip): { proveedor, archivo, filas, confirmar } { proveedor, reglas }, { cargos }, { correccion } o { stockPropio: { lista, archivo, filas } }.
 // GET ?precio=MLA&margen=0.3[&costo=N]: precio para ganar ese margen.  POST { precio: { mla, margen, costo, visto } }: lo aplica en ML.
 const zlib = require('zlib');
 const ml = require('../_lib/ml');
@@ -7,6 +7,7 @@ const db = require('../_lib/db');
 const cuentas = require('../_lib/cuentas');
 const costos = require('../_lib/costos');
 const precio = require('../_lib/precio');
+const propio = require('../_lib/stock_propio');
 
 async function leerCuerpo(req) {
     let b = req.body;
@@ -29,6 +30,7 @@ module.exports = async (req, res) => {
             let d;
             try { d = await leerCuerpo(req); } catch (e) { return ml.json(res, 400, { error: 'No se pudo leer el archivo enviado.' }); }
             if (d.precio) { try { return ml.json(res, 200, await precio.aplicar(d.precio)); } catch (e) { return fallo(e); } }
+            if (d.stockPropio) { try { return ml.json(res, 200, await propio.guardar(d.stockPropio)); } catch (e) { return fallo(e); } }
             if (!d.cargos && !d.correccion && !Object.hasOwn(costos.PROVEEDORES, d.proveedor)) return ml.json(res, 400, { error: 'Ese proveedor no existe.' });
             await costos.preparar();
             try {

@@ -52,7 +52,7 @@ test('la respuesta de 15.000 publicaciones entra en el límite de Vercel', () =>
     const p = { mla: 'MLA1234567890', sku: 'SKU-LARGO-1234567', titulo: 'Neumático '.repeat(6), precio: 1234567.89, stock: 10, fotos: 2, visitas: 3, promo: false, edad: 400, ultimaVenta: null };
     const d = compactar(Array.from({ length: 15000 }, () => ({ ...p, ...analizar(p) })));
     assert.ok(Buffer.byteLength(JSON.stringify(d)) < 3e6);
-    assert.deepEqual(d.filas[0][11].map(i => d.textos[i]), analizar(p).hacer);
+    assert.deepEqual(d.filas[0][d.campos.indexOf('hacer')].map(i => d.textos[i]), analizar(p).hacer);
 });
 test('stock para la auditoría: solo cubiertas activas de la cuenta', async () => {
     await preparar();

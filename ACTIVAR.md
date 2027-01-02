@@ -39,4 +39,4 @@ Si cambiás variables en Vercel después de publicar, hacé **Redeploy** para qu
 
 ## 7. Primera prueba
 En GitHub: **Actions → Actualización diaria → Run workflow**. Al terminar, el resumen aparece en Inicio.
-Después corre sola: 6:17, con un segundo intento 7:23 (hora argentina). GitHub puede atrasarse algunos minutos.
+Después corre sola: un intento por hora de 0:17 a 7:17 (hora argentina). El primero que sale bien hace el trabajo. GitHub puede atrasarse varias horas.

@@ -310,7 +310,7 @@ async function armarResumen(uid) {
 }
 
 async function correrCuenta(uid, avisar, forzar) {
-    // Hay un segundo horario por si GitHub saltea el primero: si hoy ya salió bien, no se repite
+    // Hay varios intentos por día, porque GitHub se atrasa o saltea alguno: si hoy ya salió bien, no se repite
     const [hoy] = await db.q(`select 1 from corridas where uid = $1 and estado = 'completa'
         and (inicio at time zone 'America/Argentina/Buenos_Aires')::date = (now() at time zone 'America/Argentina/Buenos_Aires')::date`, [uid]);
     if (hoy && !forzar) { avisar('ya se actualizó hoy'); return 'completa'; }

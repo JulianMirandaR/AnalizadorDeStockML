@@ -107,3 +107,13 @@ test('guarda comisión, cuotas y envío de cada publicación', async () => {
     await correr({ log: () => {}, forzar: true });
     assert.equal((await ver())[1][2], 25);
 });
+test('el día cambia a la medianoche de Argentina: la de ayer no cuenta y la de las 0 sí', async () => {
+    await baseNueva(); const M = mlSimulado(); await cuentas.guardar({ user_id: 100, access_token: 'at-100', refresh_token: '100:rt0', expires_in: 21600 }, 'P'); M.item(100, 'MLA1');
+    const antes = process.env.ML_CUENTAS; process.env.ML_CUENTAS = '100';
+    try {
+        await correr({ log: () => {} });
+        const medianoche = "(date_trunc('day', now() at time zone 'America/Argentina/Buenos_Aires') at time zone 'America/Argentina/Buenos_Aires')", cuantas = async () => (await db.q('select count(*)::int as n from corridas'))[0].n;
+        await db.q(`update corridas set inicio = ${medianoche}`); await correr({ log: () => {} }); assert.equal(await cuantas(), 1);
+        await db.q(`update corridas set inicio = ${medianoche} - interval '1 second'`); await correr({ log: () => {} }); assert.equal(await cuantas(), 2);
+    } finally { process.env.ML_CUENTAS = antes; }
+});

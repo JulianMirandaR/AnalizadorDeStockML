@@ -1,10 +1,9 @@
 name: Actualización diaria
-# GitHub usa hora UTC (Argentina = UTC-3). El segundo horario cubre atrasos o fallas del primero;
-# si la actualización del día ya salió bien, termina enseguida.
+# GitHub usa hora UTC (Argentina = UTC-3) y suele arrancar horas tarde: por eso hay un intento por hora desde
+# la medianoche. El primero que sale bien hace el trabajo; los demás ven que ya está hecho y terminan enseguida.
 on:
   schedule:
-    - cron: '17 9 * * *'   # 6:17 en Argentina
-    - cron: '23 10 * * *'  # 7:23 en Argentina
+    - cron: '17 3-10 * * *'   # de 0:17 a 7:17 en Argentina
   workflow_dispatch:
     inputs:
       forzar:

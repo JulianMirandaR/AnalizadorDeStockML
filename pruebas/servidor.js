@@ -24,6 +24,13 @@ const tipos = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
             metrics: { cost: i * 1.7, clicks: i * 3, prints: i * 90, total_amount: i % 9 ? (100 + i) * (i % 6) : 0, units_quantity: i % 9 ? i % 6 : 0, organic_units_quantity: i % 3 } })) } };
     await costos.preparar();
     await costos.guardarLista('stock', 'ejemplo.xlsx', Array.from({ length: 280 }, (_, k) => [`SKU-MLA${k + 1}`, (100 + k) * (0.3 + (k % 8) * 0.04), '', 'Ejemplo']), true);
+    // Herramientas de Etman con catálogo, y una que Mercado Libre no compara con nada
+    ['Juego Bocallaves 23 Piezas Ejemplo', 'Caja De Herramientas Ejemplo', 'Caballetes Ejemplo Set X 2', 'Disco De Freno Ejemplo'].forEach((t, k) => {
+        const id = 'MLA' + (430 + k), precio = 80000 + k * 9000;
+        M.item(100, id, { title: t, price: precio, available_quantity: 5, category_id: 'MLA999', attributes: [{ id: 'SELLER_SKU', value_name: '9-HER' + k }], ...(k < 3 ? { catalog_product_id: 'MLA99' + k, cat: ['competing', precio * 0.9, 'MLA88' + k, precio * 0.92], otras: [[precio * 0.92, t, 4], [precio * 1.1, t, 1]] } : {}) });
+    });
+    await costos.guardarLista('etman', 'ejemplo.xlsx', [0, 1, 2, 3].map(k => ['HER' + k, 30000 + k * 6000, 'EJEMPLO', 'HERRAMIENTA']), true);
+    await costos.guardarReglas('etman', { factores: [1], extra: 1, marcas: [] });
     await correr(); M.permitirPrecios = true;
     await db.q(`update corridas set estado = 'error', detalle = '{"error":"ejemplo de falla"}' where uid = 200`);
     http.createServer(async (req, res) => {

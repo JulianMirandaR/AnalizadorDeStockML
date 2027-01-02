@@ -57,7 +57,7 @@ function mlSimulado() {
         let m;
         if (p === '/users/me') return resp(200, { id: uid, nickname: 'CUENTA' + uid });
         if (p.endsWith('/items/search')) {
-            const ids = Object.values(M.items).filter(i => i.uid === uid && i.status === 'active').map(i => i.id);
+            const ids = Object.values(M.items).filter(i => i.uid === uid && i.status === 'active' && (q.get('catalog_listing') !== 'true' || i.cat)).map(i => i.id);
             const desde = Number(q.get('scroll_id') || 0);
             return resp(200, { results: ids.slice(desde, desde + 100), scroll_id: String(desde + 100) });
         }
@@ -76,6 +76,7 @@ function mlSimulado() {
             return resp(200, { score: i.calidad[0], buckets: [{ key: 'X', variables: null }, { key: 'Y', variables: [{ rules: [{ key: 'LISTA', status: 'COMPLETED' }, ...i.calidad.slice(1).map(key => ({ key, status: 'PENDING' }))] }] }] });
         }
         if ((m = p.match(/^\/items\/(\w+)\/price_to_win$/))) { const c = (M.items[m[1]] || {}).cat; return resp(200, c ? { item_id: m[1], status: c[0], price_to_win: c[1], winner: { item_id: c[2], price: c[3] } } : { item_id: m[1], status: 'not_listed', price_to_win: null }); }
+        if ((m = p.match(/^\/suggestions\/user\/(\d+)\/items$/))) return resp(200, { items: Object.values(M.items).filter(i => i.uid === Number(m[1]) && i.otras).map(i => i.id) });
         if ((m = p.match(/^\/suggestions\/items\/(\w+)\/details$/))) {
             const l = (M.items[m[1]] || {}).otras; if (!l) return resp(404, {});
             return resp(200, { item_id: m[1], metadata: { graph: l.map(([amount, title, sold_quantity]) => ({ price: { amount }, info: { title, sold_quantity } })) } });

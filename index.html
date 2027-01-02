@@ -481,14 +481,14 @@
                     <i class="fa-solid fa-scale-balanced"></i>
                     <h1>Competencia</h1>
                 </div>
-                <p>Tu precio contra el de los demás en cada cubierta. Tildá las que ya resolviste.</p>
+                <p>Tu precio contra el de los demás en cubiertas y productos de Etman. Tildá los que ya resolviste.</p>
             </header>
 
             <section class="instructions-section">
                 <details class="instructions-card"><summary>¿Cómo funciona?</summary>
                     <ul class="steps-list" id="comp-pasos-auto" hidden>
                         <li><span class="step-num">1</span> Todas las mañanas se leen solos <strong>tus precios, tus costos y los de la competencia</strong>. No hay que subir nada.</li>
-                        <li><span class="step-num">2</span> Mercado Libre muestra el precio de publicaciones de la misma cubierta y de quien gana el catálogo, <strong>sin decir quién vende</strong>. Si querés seguir a alguien en particular, cargalo con <strong>+ Competidor</strong>.</li>
+                        <li><span class="step-num">2</span> Mercado Libre muestra el precio de publicaciones del mismo producto y de quien gana el catálogo, <strong>sin decir quién vende</strong>. De Etman aparecen solo los que tienen precios para comparar: de la mayoría no informa nada. Si querés seguir a alguien en particular, cargalo con <strong>+ Competidor</strong>.</li>
                         <li><span class="step-num">3</span> La sugerencia nunca baja del <strong>mínimo</strong>: el precio con el que cubrís costo, comisión, impuestos y envío. Los precios los cambiás vos en Mercado Libre.</li>
                     </ul>
                     <ul class="steps-list" id="comp-pasos">
@@ -588,6 +588,14 @@
 
                 <section class="config-section comp-filters">
                     <input type="text" id="comp-buscar" placeholder="Buscar medida, marca o SKU" aria-label="Buscar">
+                    <label id="comp-tipo-campo" hidden>
+                        Productos:
+                        <select id="comp-tipo">
+                            <option value="">Todos</option>
+                            <option value="cubierta">Cubiertas</option>
+                            <option value="etman">Etman</option>
+                        </select>
+                    </label>
                     <label>
                         Ver:
                         <select id="comp-vista">
@@ -628,7 +636,7 @@
                         <thead>
                             <tr>
                                 <th class="comp-tick" title="Tildá las publicaciones que ya revisaste o ajustaste: la fila queda en verde">Lista</th>
-                                <th>Cubierta</th>
+                                <th>Producto</th>
                                 <th class="comp-num">Tu precio</th>
                                 <th class="comp-num">Te queda</th>
                                 <th>Vos entre los demás</th>

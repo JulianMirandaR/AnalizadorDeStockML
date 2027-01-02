@@ -64,11 +64,12 @@ const skuDe = (x) => {
     return (a && a.value_name) || x.seller_custom_field || null;
 };
 
-async function listarActivas(pedir, uid) {
+// filtro: para pedir solo algunas (las de catálogo, por ejemplo)
+async function listarActivas(pedir, uid, filtro = '') {
     const ids = new Set();
     let scroll = '';
     for (;;) {
-        const d = exigir(await pedir(`/users/${uid}/items/search?search_type=scan&status=active&limit=100${scroll ? `&scroll_id=${encodeURIComponent(scroll)}` : ''}`), 'el listado de publicaciones');
+        const d = exigir(await pedir(`/users/${uid}/items/search?search_type=scan&status=active${filtro}&limit=100${scroll ? `&scroll_id=${encodeURIComponent(scroll)}` : ''}`), 'el listado de publicaciones');
         if (!d.results || !d.results.length) return [...ids];
         d.results.forEach(x => ids.add(x));
         scroll = d.scroll_id;
@@ -254,9 +255,19 @@ async function leerCalidad(pedir, uid) {
     return { pedidas: pend.length, leidas };
 }
 
-// Precios de la competencia de cada cubierta. 404 = ML no tiene publicaciones comparables.
+// Publicaciones de Etman de las que ML informa otros precios: las de catálogo y las que tienen sugerencias. Son pocas; del resto no da nada.
+async function etmanConCompetencia(pedir, uid) {
+    await costos.preparar();
+    const l = await costos.listar(uid), m = l.campos.indexOf('mla'), p = l.campos.indexOf('prov'), deEtman = l.filas.filter(f => f[p] === 'etman').map(f => f[m]);
+    if (!deEtman.length) return [];
+    const s = exigir(await pedir(`/suggestions/user/${uid}/items`), 'las sugerencias de precio'), con = new Set([...await listarActivas(pedir, uid, '&catalog_listing=true'), ...(s.items || [])]);
+    return deEtman.filter(x => con.has(x));
+}
+// Precios de la competencia de cada cubierta y de lo de Etman. 404 = ML no tiene publicaciones comparables.
 async function leerCompetencia(pedir, uid) {
-    const pend = await db.q(`select mla from publicaciones where uid = $1 and estado = 'active' and categoria = any($2::text[]) order by mla`, [uid, competencia.CUBIERTAS]);
+    let etman = [], falta = null;
+    try { etman = await etmanConCompetencia(pedir, uid); } catch (e) { if (e.fatal) throw e; falta = e.message; }   // las cubiertas se leen igual
+    const pend = await db.q(`select mla from publicaciones where uid = $1 and estado = 'active' and (categoria = any($2::text[]) or mla = any($3::text[])) order by mla`, [uid, competencia.CUBIERTAS, etman]);
     let leidas = 0;
     for (const lote of lotes(pend, 200)) {
         const filas = [];
@@ -269,7 +280,7 @@ async function leerCompetencia(pedir, uid) {
         leidas += filas.length;
         if (!filas.length) break;
     }
-    return { pedidas: pend.length, leidas };
+    return { pedidas: pend.length, leidas, falta };
 }
 
 // Campañas y anuncios de Product Ads, últimos 30 días cerrados. Si falla se conserva lo anterior y el resto sigue.
@@ -369,7 +380,8 @@ async function correrCuenta(uid, avisar, forzar) {
         avisar('calidad leída');
         const k = await leerCompetencia(pedir, uid);
         detalle.competencia = k.leidas;
-        if (k.leidas < k.pedidas * 0.95) avisos.push(`faltó la competencia de ${k.pedidas - k.leidas} cubiertas`);
+        if (k.leidas < k.pedidas * 0.95) avisos.push(`faltó la competencia de ${k.pedidas - k.leidas} publicaciones`);
+        if (k.falta) avisos.push(`no se pudo leer la competencia de Etman (${k.falta})`);
         avisar('competencia leída');
         const a = await leerPublicidad(pedir, uid);
         detalle.anuncios = a.leidos || 0;

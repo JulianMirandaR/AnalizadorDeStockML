@@ -2915,6 +2915,8 @@ btnDownloadRestock.addEventListener('click', () => {
     const selVista = $('comp-vista');
     const selOrden = $('comp-orden');
     const chkSoloStock = $('comp-solo-stock');
+    const selTipo = $('comp-tipo');   // todos, cubiertas o Etman
+    const delTipo = () => selTipo.value ? items.filter(it => (it.tipo || 'cubierta') === selTipo.value) : items;
 
     let pubs = null;    // [{sku, baseSku, kitN, mla, title, precio, precioLista, stock, full}] de la cuenta elegida
     let costos = null;  // { SKU: {costo, desc} }
@@ -3515,11 +3517,11 @@ btnDownloadRestock.addEventListener('click', () => {
 
     // Los mismos grupos que Inicio (precios_hoy.js), como SKU
     function gruposDeHoy() {
-        const g = preciosParaHoy(items.map(it => datosPrecio(it, evaluar(it)))), sku = (l) => new Set(l.map(f => f.sku));
+        const g = preciosParaHoy(delTipo().map(it => datosPrecio(it, evaluar(it)))), sku = (l) => new Set(l.map(f => f.sku));
         return { pierden: sku(g.pierden), suben: sku(g.suben), bajan: sku(g.bajan), dificiles: g.dificiles };
     }
     function pintarGrupos() {
-        const g = gruposDeHoy(), total = items.filter(it => !chkSoloStock.checked || it.stock > 0).length;
+        const g = gruposDeHoy(), total = delTipo().filter(it => !chkSoloStock.checked || it.stock > 0).length;
         $('comp-grupos').innerHTML = [['todos', 'Todas', total], ['hoy-pierden', 'Perdés plata', g.pierden.size], ['hoy-suben', 'Podés subir', g.suben.size], ['hoy-bajan', 'Podés bajar', g.bajan.size], ['dificiles', 'Hay que decidir', g.dificiles]]
             .map(([v, t, n]) => `<button type="button" data-vista="${v}" aria-pressed="${v === selVista.value}"><span>${t}</span><b>${n.toLocaleString('es-AR')}</b></button>`).join('');
     }
@@ -3536,7 +3538,7 @@ btnDownloadRestock.addEventListener('click', () => {
         n.innerHTML = '<td colspan="6"><div class="ini-raros"><div class="corr-fila"><div></div><div></div></div></div></td>';
         tr.after(n);
         const fila = n.querySelector('.corr-fila');
-        if (it.nPubs > 1) fila.children[0].innerHTML = `<small>Cambia solo ${esc(it.mla)}, la más barata de tus ${it.nPubs} publicaciones de esta cubierta.</small>`;
+        if (it.nPubs > 1) fila.children[0].innerHTML = `<small>Cambia solo ${esc(it.mla)}, la más barata de tus ${it.nPubs} publicaciones de este producto.</small>`;
         const aMargen = (p) => (p * (1 - ev.com - ev.imp) - ev.envio) / ev.costo - 1;
         const meta = ev.margen < 0 ? 0 : ev.estado === 'bajar' ? ev.margenObjetivoPct : ev.podriaSubir ? aMargen(ev.podriaSubir) : ev.margenPct;
         abrirCorreccion(fila, { mla: it.mla, precio: it.precio, titulo: it.desc, margen: Math.max(0, Math.floor(meta * 1000) / 10) }, boton);   // corregir_precio.js
@@ -3545,7 +3547,7 @@ btnDownloadRestock.addEventListener('click', () => {
     function filasVisibles() {
         const q = inBuscar.value.trim().toLowerCase();
         const vista = selVista.value, paraHoy = gruposDeHoy();
-        return items
+        return delTipo()
             .map(it => ({ it, ev: evaluar(it) }))
             .filter(({ it, ev }) => {
                 if (chkSoloStock.checked && !(it.stock > 0)) return false;
@@ -3654,7 +3656,7 @@ btnDownloadRestock.addEventListener('click', () => {
                     : `<span class="sku-cell"><strong>${esc(it.sku)}</strong>
                     <button type="button" class="copy-sku-btn" data-act="copy" data-sku="${esc(it.sku)}" title="Copiar SKU" aria-label="Copiar SKU"><i class="fa-regular fa-copy"></i></button></span>`}
                     ${productoHtml(it.desc)}
-                    <div class="comp-sub">Stock ${it.stock}${it.ventas != null ? ` · <span title="Neumáticos vendidos en Mercado Libre (cuenta principal) en los últimos ${CML.dias || 90} días">${it.ventas} ${it.ventas === 1 ? 'vendido' : 'vendidos'}</span>` : ''} · ${it.nPubs} ${it.nPubs === 1 ? 'publicación' : 'publicaciones'}</div></td>
+                    <div class="comp-sub">Stock ${it.stock}${it.ventas != null ? ` · <span title="Unidades vendidas en Mercado Libre en los últimos ${CML.dias || 90} días">${it.ventas} ${it.ventas === 1 ? 'vendido' : 'vendidos'}</span>` : ''} · ${it.nPubs} ${it.nPubs === 1 ? 'publicación' : 'publicaciones'}</div></td>
                 <td class="comp-num"><strong>${fmt$(it.precio)}</strong>${it.enPromo ? ' <span class="comp-tag">promo</span>' : ''}${it.esKit ? ' <span class="comp-tag">kit c/u</span>' : ''}
                     <div class="comp-sub"><a href="${pubUrl}" target="_blank" rel="noopener noreferrer">${esc(it.mla)}</a></div>
                     <div class="comp-sub" title="Precio más bajo al que lo que recibimos sigue cubriendo el costo">Mínimo ${fmt$(ev.piso)}</div></td>
@@ -3667,7 +3669,8 @@ btnDownloadRestock.addEventListener('click', () => {
         }).join('') || `<tr><td colspan="6" style="text-align:center; color:var(--text-secondary);">No hay filas para este filtro.</td></tr>`;
 
         pintarGrupos();
-        const nListas = items.filter(it => (!chkSoloStock.checked || it.stock > 0) && esLista(it.sku)).length;
+        $('comp-tipo-campo').hidden = !items.some(it => it.tipo === 'etman');
+        const nListas = delTipo().filter(it => (!chkSoloStock.checked || it.stock > 0) && esLista(it.sku)).length;
         const optListas = selVista.querySelector('option[value="listas"]');
         if (optListas) optListas.textContent = `Listas (${nListas})`;
     }
@@ -4283,7 +4286,7 @@ btnDownloadRestock.addEventListener('click', () => {
         });
     });
 
-    [inBuscar, selVista, chkSoloStock, selOrden].forEach(el => {
+    [inBuscar, selTipo, selVista, chkSoloStock, selOrden].forEach(el => {
         const ev = (el.type === 'text' || el.type === 'number') ? 'input' : 'change';
         el.addEventListener(ev, () => { if (items.length) render(); });
     });
@@ -4502,7 +4505,7 @@ btnDownloadRestock.addEventListener('click', () => {
         const resumen = [
             [`Competencia en Mercado Libre · cuenta ${CUENTA.varias() ? CUENTA.nombre() : `${CUENTAS[cuenta].nombre.toLowerCase()} (${CUENTAS[cuenta].detalle})`}`],
             [`Generado el ${new Date().toLocaleString('es-AR')}`],
-            [`Filtro aplicado: ${selVista.options[selVista.selectedIndex].text}${chkSoloStock.checked ? ' · solo con stock' : ''}${inBuscar.value.trim() ? ` · búsqueda "${inBuscar.value.trim()}"` : ''}`],
+            [`Filtro aplicado: ${selVista.options[selVista.selectedIndex].text}${selTipo.value ? ` · ${selTipo.options[selTipo.selectedIndex].text}` : ''}${chkSoloStock.checked ? ' · solo con stock' : ''}${inBuscar.value.trim() ? ` · búsqueda "${inBuscar.value.trim()}"` : ''}`],
             [],
             ['Indicador', 'Cantidad'],
             ['SKU analizados', filas.length],
@@ -4577,7 +4580,7 @@ btnDownloadRestock.addEventListener('click', () => {
         const b = e.target.closest('button[data-sku], button[data-ver]');
         if (!b) return;
         if (cuenta !== 'principal') setCuenta('principal');
-        inBuscar.value = b.dataset.sku || ''; selVista.value = b.dataset.ver || 'todos'; selOrden.value = 'prioridad';
+        inBuscar.value = b.dataset.sku || ''; selTipo.value = ''; selVista.value = b.dataset.ver || 'todos'; selOrden.value = 'prioridad';
         if (items.length) render();
         irASeccion('competencia');
         resultsPanel.scrollIntoView();

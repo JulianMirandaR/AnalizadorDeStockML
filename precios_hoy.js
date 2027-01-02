@@ -68,7 +68,7 @@ function pintarPreciosHoy(caja, filas, leida) {
     ];
     const total = pierden.length + suben.length + bajan.length, conAlgo = G.filter(g => g[2].length);
     caja.hidden = false;
-    const cab = '<div class="cab"><h2>Competencia</h2><a href="#competencia">Ver todas las cubiertas</a></div>';
+    const cab = '<div class="cab"><h2>Competencia</h2><a href="#competencia">Ver todos los productos</a></div>';
     if (!conAlgo.length) { caja.innerHTML = `${cab}<p class="ini-nota">No hay precios para tocar hoy. Competencia leída: ${escHoy(leida)}</p>`; return 0; }
     if (!conAlgo.some(g => g[0] === grupoHoy)) { grupoHoy = conAlgo[0][0]; hoyEntero = false; }
     const [clave, , lista, nota, texto] = G.find(g => g[0] === grupoHoy), visibles = hoyEntero ? lista : lista.slice(0, A_LA_VISTA), faltan = lista.length - visibles.length;

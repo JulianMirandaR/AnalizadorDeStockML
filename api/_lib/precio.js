@@ -45,7 +45,7 @@ async function calcular(mla, margen, costoManual) {
     if (costoManual != null && !(typeof costoManual === 'number' && costoManual > 0 && costoManual < 1e9)) throw aviso('El costo tiene que ser un número mayor que cero');
     const [x, c] = await Promise.all([leer(mla), costos.costoDePublicacion(mla)]);
     const costo = costoManual || c.costo;
-    const base = { mla, titulo: x.fila.titulo, sku: x.fila.sku, actual: x.actual, promo: x.promo, costo: costo || null, cant: c.cant || 1, duda: !costoManual && !!c.duda, detalle: c.detalle || '', manual: !!costoManual };
+    const base = { mla, titulo: x.fila.titulo, sku: x.fila.sku, actual: x.actual, promo: x.promo, costo: costo || null, cant: c.cant || 1, duda: !costoManual && c.duda || '', otro: !costoManual && !!c.otro, detalle: c.detalle || '', manual: !!costoManual };
     if (!costo) return { ...base, falta: true, x };
     const impuestos = c.cargos.impuestos + c.cargos.cupones;
     // La comisión fija y el envío dependen del precio: se recalcula hasta que no cambie.

@@ -49,7 +49,7 @@ function descartarConCosto(raros, costos, mismoProducto) {
     return raros.flatMap(r => {
         const c = costos[r.mla];
         if (r.tipo !== 'barato' || !c || c.costo == null) return [r];
-        const mismo = c.manual || mismoProducto(r.titulo, c.prov, c.detalle);
+        const mismo = c.manual || !c.otro && mismoProducto(r.titulo, c.prov, c.detalle);
         if (!mismo) return [c.detalle ? { ...r, lista: c.detalle } : r];
         return c.grupo === 'bien' ? [] : [c.queda < 0 ? { ...r, pierde: -c.queda } : r];
     });

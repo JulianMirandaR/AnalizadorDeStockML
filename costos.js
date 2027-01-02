@@ -37,6 +37,7 @@
     const plata = (x) => x == null ? '—' : (x < 0 ? '−' : '') + '$ ' + Math.abs(Math.round(x)).toLocaleString('es-AR');
     const POR_PAGINA = 100;
     const GRUPOS = {
+        otro: ['SKU de otro producto', 'El título y tu lista no coinciden'],
         pierde: ['Pierde plata', 'No cubre el costo y los cargos'],
         poco: ['Gana poco', 'Queda menos del 10% del precio'],
         dudoso: ['Para revisar', 'El costo puede estar mal: confirmalo'],
@@ -54,7 +55,9 @@
         return filas.filter(f => (sinGrupo || !grupo || f.grupo === grupo) && (!prov || f.prov === prov) && (!q || `${f.sku || ''} ${f.titulo || ''} ${f.mla}`.toLowerCase().includes(q)));
     }
     const orden = Object.keys(GRUPOS);
-    const ordenar = (l) => [...l].sort((a, b) => orden.indexOf(a.grupo) - orden.indexOf(b.grupo) || (a.queda == null ? 0 : a.queda / a.precio) - (b.queda == null ? 0 : b.queda / b.precio));
+    // Las de SKU equivocado van juntas por SKU: se arreglan todas igual
+    const porSku = (a, b) => a.grupo === 'otro' ? String(a.sku).localeCompare(String(b.sku)) : 0;
+    const ordenar = (l) => [...l].sort((a, b) => orden.indexOf(a.grupo) - orden.indexOf(b.grupo) || porSku(a, b) || (a.queda == null ? 0 : a.queda / a.precio) - (b.queda == null ? 0 : b.queda / b.precio));
 
     const textoCambio = (c) => !c ? '' : !c.suben && !c.bajan ? 'Sin cambios de precio' : [c.suben && `${n(c.suben)} subieron (${pct(c.subeMediana)} típico)`, c.bajan && `${n(c.bajan)} bajaron (${pct(c.bajaMediana)} típico)`].filter(Boolean).join(' · ');
     function pintarListas() {
@@ -74,9 +77,10 @@
         $('co-grupos').innerHTML = [['', 'Todas', 'Publicaciones activas', base.length], ...orden.filter(k => c[k]).map(k => [k, ...GRUPOS[k], c[k]])]
             .map(([k, t, s, x]) => `<button type="button" data-grupo="${k}" aria-pressed="${k === grupo}"><span>${esc(t)}</span><b>${n(x)}</b><small>${esc(s)}</small></button>`).join('');
         const l = ordenar(filtradas());
+        $('co-ayuda').hidden = grupo !== 'otro';
         $('co-filas').innerHTML = l.slice(0, visibles).map(f => `<tr>
             <td class="sv-prod"><a href="${esc(link(f))}" target="_blank" rel="noopener">${esc(f.titulo || f.mla)}</a><small>${esc(f.sku || 'Sin SKU')} · ${esc(f.mla)}</small></td>
-            <td class="co-prov">${f.falta ? `<span class="sv-tenue">${esc(f.falta)}</span>` : `${esc(nombreProv(f.prov))}<small>${esc(f.detalle)}</small>`}${f.duda ? `<small class="co-duda">${esc(f.duda)}</small>` : ''}</td>
+            <td class="co-prov">${f.falta ? `<span class="sv-tenue">${esc(f.falta)}</span>` : `${esc(nombreProv(f.prov))}<small>${esc(f.detalle)}</small>`}${f.duda ? `<small class="co-duda">${esc(f.duda)}</small>` : ''}${f.sugerido ? `<small>¿Será ${esc(f.sugerido)}?</small>` : ''}${f.otro ? `<button type="button" class="co-corregir" data-mismo="${esc(f.mla)}">Es el mismo producto</button>` : ''}</td>
             <td class="sv-num">${plata(f.costo)}${f.cant > 1 ? `<small>${n(f.cant)} × ${plata(f.unidad)}</small>` : ''}${f.manual ? '<small>Corregido por vos</small>' : ''}<button type="button" class="co-corregir" data-corregir="${esc(f.mla)}" aria-label="Corregir el costo de ${esc(f.titulo || f.mla)}">Corregir</button></td>
             <td class="sv-num">${plata(f.precio)}</td>
             <td class="sv-num">${plata(f.cargos)}${detalleCargos(f)}</td>
@@ -204,12 +208,20 @@
         if (s.isConfirmed || s.isDenied) { const v = visibles; await cargar(cuenta, true); visibles = v; pintar(); }
     }
 
+    // La persona confirma que el SKU está bien: se guarda y no se vuelve a marcar
+    async function confirmarMismo(b) {
+        const f = filas.find(x => x.mla === b.dataset.mismo); if (!f) return;
+        b.disabled = true; b.textContent = 'Guardando…';
+        try { await enviar({ correccion: { mla: f.mla, cant: f.cant || 1, unidad: null } }); } catch (e) { b.disabled = false; b.textContent = 'No se guardó. Probar de nuevo'; return; }
+        const v = visibles; await cargar(cuenta, true); visibles = v; pintar();
+    }
+
     function excel() {
         const ws = XLSX.utils.json_to_sheet(ordenar(filtradas()).map(f => ({
             SKU: f.sku || '', Publicación: f.mla, Título: f.titulo, Estado: GRUPOS[f.grupo][0], Proveedor: f.falta || nombreProv(f.prov), 'Producto del proveedor': f.detalle || '',
-            'A revisar': f.duda || '', 'Costo unitario c/IVA': f.unidad ?? '', Cantidad: f.cant ?? '', 'Costo total c/IVA': f.costo ?? '', 'Precio ML': f.precio ?? '', 'Comisión %': f.comision == null ? '' : +(f.comision * 100).toFixed(2), 'Cuotas %': f.cuotas == null ? '' : +(f.cuotas * 100).toFixed(2), Envío: f.envio ?? '', 'Total de cargos': f.cargos ?? '', 'Te queda': f.queda ?? '', '% del precio': f.queda == null ? '' : +(f.queda / f.precio * 100).toFixed(1), 'Precio para no perder': f.minimo ?? '', Stock: f.stock, Link: link(f)
+            'A revisar': f.duda || '', 'Puede ser': f.sugerido || '', 'Costo unitario c/IVA': f.unidad ?? '', Cantidad: f.cant ?? '', 'Costo total c/IVA': f.costo ?? '', 'Precio ML': f.precio ?? '', 'Comisión %': f.comision == null ? '' : +(f.comision * 100).toFixed(2), 'Cuotas %': f.cuotas == null ? '' : +(f.cuotas * 100).toFixed(2), Envío: f.envio ?? '', 'Total de cargos': f.cargos ?? '', 'Te queda': f.queda ?? '', '% del precio': f.queda == null ? '' : +(f.queda / f.precio * 100).toFixed(1), 'Precio para no perder': f.minimo ?? '', Stock: f.stock, Link: link(f)
         })));
-        ws['!cols'] = [20, 16, 55, 22, 20, 45, 35, 18, 10, 18, 14, 12, 10, 12, 14, 14, 12, 20, 8, 55].map(wch => ({ wch }));
+        ws['!cols'] = [20, 16, 55, 22, 20, 45, 45, 45, 18, 10, 18, 14, 12, 10, 12, 14, 14, 12, 20, 8, 55].map(wch => ({ wch }));
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, 'Costos');
         XLSX.writeFile(wb, `Costos_ML_${new Date().toLocaleDateString('sv-SE')}.xlsx`);
@@ -227,7 +239,7 @@
     });
     $('co-listas').addEventListener('click', (e) => { const b = e.target.closest('[data-reglas]'); if (b) editarReglas(b.dataset.reglas); });
     $('co-cargos').addEventListener('click', (e) => { if (e.target.closest('button')) editarCargos(); });
-    $('co-filas').addEventListener('click', (e) => { const b = e.target.closest('[data-corregir]'); if (b) corregir(b.dataset.corregir); });
+    $('co-filas').addEventListener('click', (e) => { const b = e.target.closest('[data-corregir]'); if (b) corregir(b.dataset.corregir); const m = e.target.closest('[data-mismo]'); if (m) confirmarMismo(m); });
     $('co-mas').addEventListener('click', () => { visibles += POR_PAGINA; pintar(); });
     $('co-excel').addEventListener('click', excel);
     $('co-elegir').addEventListener('click', () => $('co-archivos').click());

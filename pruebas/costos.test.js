@@ -93,3 +93,18 @@ test('kits de a dos, costos dudosos y correcciones a mano', async () => {
     for (const c of [{ mla: 'x', cant: 1 }, { mla: 'MLA1', cant: 0 }, { mla: 'MLA1', cant: 1.5 }, { mla: 'MLA1', cant: 1, unidad: -3 }, { mla: '__proto__', cant: 1 }]) assert.equal((await corr(c)).estado, 400);
     assert.equal((await pedir({ sin: true, cuerpo: { correccion: { mla: 'MLA1', cant: 1 } } })).estado, 401);
 });
+test('SKU de otro producto: compara camión, modelo, hoja, medida y pieza, y solo avisa si las dos partes lo dicen', () => {
+    const { diferencia } = require('../api/_lib/mismo_producto'), d = (...a) => (diferencia(...a) || {}).texto || null;
+    for (const [t, l, e] of [['Elástico Hoja 3 Delantero Scania P124', '2* F-100 2000 4X4 DRO (FO870.02)', /Scania y tu lista Ford/], ['Elástico 2da Hoja Ford Cargo 914', '2* VW DELIBERY 11-180', /Ford y tu lista Volkswagen/],
+        ['Elástico Trasero Iveco Stralis 420', '3* IVECO DAILY CITY', /Stralis y tu lista Daily/], ['Elástico 1ra Hoja Axor', '3* MB AXOR 2036', /hoja 1 y tu lista hoja 3/], ['Elástico Completo Ford Cargo', '4* SUP.F-14000', /completo/]]) assert.match(d(t, 'asicha', l), e);
+    for (const [t, l] of [['Elástico 2do M.b. Axor 4x2 2036/41', '2* MB AXOR 4X22036/41 TRO (MB2020.02)'], ['Elastico 1ra Hoja Accelo 9 Tn', '1* M.B.ACCELO 9T'], ['Elástico Hoja 11 Iveco Astra', '11* IVECO ASTRA 6X4'], ['Elástico Volkswagen 22.220', 'F-CARGO / VW TITAN (6X4)'],
+        ['Elástico Hoja 3 Iveco Eurotrakker', '3* EUROTRAK.671 950'], ['Elástico 1ra Hoja Ford Courier', '1* F-COURIER TRO'], ['Elástico 2da Hoja Tipo Boero', '2* SUSP. TIPO BOERO'], ['Elástico 1ra Hoja Iveco Eurocargo', '1* IVECO EUROCARGO']]) assert.equal(d(t, 'asicha', l), null, t);
+    assert.match(d('Neumático 215/65r17 Mh15', 'stock', '215/65 R16 MH15'), /R17 y tu lista 215\/65 R16/); assert.equal(d('Neumático 205 45 Z R16', 'stock', '205/45R16 87W'), null);
+    assert.match(d('Articulacion Axial Precap', 'etman', 'PARRILLA DE SUSPENSION CTC'), /axial y tu lista parrilla/); assert.equal(d('Bomba De Embrague Silent', 'etman', 'CILINDRO DE EMBRAGUE'), null); assert.equal(d('Óptica Vic', 'etman', 'ILUMINACION'), null);
+});
+test('SKU de otro producto: grupo propio, código hermano y confirmación de la persona', () => {
+    const l = [lista('asicha', [['MB10.01', 100, '', '1* MB AXOR'], ['MB10.05', 100, '', '5* MB AXOR']])], p = pub('MB10.01', 'Elástico 5ta Hoja Mercedes Axor', 200);
+    const [x] = C.cruzar([p], l); assert.equal(x.sugerido, 'MB10.05: 5* MB AXOR'); assert.equal(C.grupoDe(200, x, null), 'otro');
+    const [y] = C.cruzar([p], l, { M: { cant: 1, unidad: null } }); assert.equal(y.otro, false); assert.equal(y.duda, null); assert.notEqual(C.grupoDe(200, y, { queda: 50 }), 'otro');
+    assert.equal(C.cruzar([pub('MB10.01', 'Elástico 3ra Hoja Mercedes Axor', 200)], l)[0].sugerido, null);
+});

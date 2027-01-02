@@ -40,7 +40,8 @@ function abrirCorreccion(li, p, boton) {
     }
     function pintar(d) {
         const avisos = [], lejos = p.ref > 0 ? Math.max(d.precio / p.ref, p.ref / d.precio) : 1;
-        if (d.duda) avisos.push('El costo es dudoso: puede ser por unidad y la publicación traer varias. Revisalo.');
+        if (d.otro) avisos.push(`${d.duda}. Revisá el SKU: este costo puede ser de otro producto.`);
+        else if (d.duda) avisos.push('El costo es dudoso: puede ser por unidad y la publicación traer varias. Revisalo.');
         if (lejos > 2.5) avisos.push(`Queda lejos de lo habitual (${plata(p.ref)}). Fijate si el costo es por todo lo que incluye la publicación.`);
         if (d.promo) avisos.push('Tiene una promoción activa: sacala en Mercado Libre para poder corregir el precio.');
         const fila = (t, x, c = '') => `<dt class="${c}">${t}</dt><dd class="${c}">${x}</dd>`;

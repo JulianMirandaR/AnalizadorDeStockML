@@ -3,6 +3,8 @@
 const db = require('./db');
 
 const IVA = 1.21;
+const { medida, hojaLista, diferencia, mismoProducto } = require('./mismo_producto');
+
 const POCO = 0.1; // menos de esta parte del precio se considera poca ganancia
 // Fracción del precio que se va en impuestos retenidos y en cupones que paga el vendedor. Se cambia en la pantalla.
 const CARGOS = { impuestos: 0.031, cupones: 0 };
@@ -48,20 +50,7 @@ function unidadesTitulo(t) {
 const DE_A_PARES = /^(ESPIRAL|DISCO|AMORTIGUADOR|CAMPANA|CAZOLETA|BIELETA|EXTREMO|ROTULA|BUJE|MAZA)\b/;
 const sinTildes = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
 const POCO_COSTO = 0.42; // en Etman el costo ronda el 55-65% del precio: si no llega a esto, suelen ser varias unidades
-// Señales de que el producto de la lista no es el que se vende
-const medida = (t) => { const m = sinTildes(t).match(/(\d{3})\s*[/\s]\s*(\d{2})\s*[/\s]?\s*Z?R?\s*-?\s*(\d{2})(?!\d)/); return m ? `${m[1]}/${m[2]} R${m[3]}` : null; };
-const hojaTitulo = (t) => { const m = sinTildes(t).match(/(\d{1,2})\s*(?:RA|DA|TA|ER|°|º)\.?\s*HOJA/) || sinTildes(t).match(/HOJA\s*(\d{1,2})\b/); return m ? m[1] : null; };
-const hojaLista = (d) => (String(d).match(/^(\d{1,2})\*/) || [])[1];
-// ¿El producto de la lista es el mismo que dice el título? Solo sí cuando hay algo que lo confirme.
-function mismoProducto(titulo, prov, detalle) {
-    if (prov === 'asicha') { const h = hojaLista(detalle); return !!h && h === hojaTitulo(titulo); }
-    if (medida(titulo) || medida(detalle)) return medida(titulo) === medida(detalle);
-    const palabra = sinTildes(detalle).match(/[A-Z]{4,}/);
-    return !!palabra && sinTildes(titulo).includes(palabra[0].replace(/E?S$/, ''));
-}
 function dudaDe(p, prov, detalle, costo, unaSupuesta) {
-    if (prov === 'stock') { const a = medida(p.titulo), b = medida(detalle); if (a && b && a !== b) return `El SKU es de otra medida: ${b}`; }
-    if (prov === 'asicha') { const a = hojaTitulo(p.titulo), b = hojaLista(detalle); if (a && b && a !== b) return `El SKU es de la hoja ${b} y el título dice ${a}`; }
     if (prov === 'etman' && unaSupuesta && p.precio > 0 && costo < p.precio * POCO_COSTO) return 'Parece traer más de una unidad';
     return null;
 }
@@ -109,6 +98,11 @@ function cruzar(pubs, listas, correcciones = {}) {
         const fila = elegir(r, m && m[1]);
         return fila ? { prov: 'etman', fila } : { falta: 'Código repetido' };
     };
+    // Si lo único distinto es la hoja, puede ser el código hermano: MB1190.01 → MB1190.05
+    const otraHoja = (codigo, { hoja }) => {
+        const k = String(codigo).replace(/\d{2}$/, hoja.padStart(2, '0')), f = k !== codigo && ind.asicha && (ind.asicha.get(clave(k)) || []).find(x => hojaLista(x[3]) === hoja);
+        return f ? `${k}: ${f[3]}` : null;
+    };
     const calcular = (p, fija) => {
         if (!p.sku) return { falta: 'Sin SKU' };
         const s = partirSku(p.sku), partes = s.codigo.split('@').filter(q => clave(q));
@@ -122,7 +116,8 @@ function cruzar(pubs, listas, correcciones = {}) {
         const armado = partes.length > 1 || /^\s*(juego|kit|set|par)\b/i.test(r[0].fila[3] || '');
         const detalle = r[0].fila[3] || '', par = /\bkit\b/i.test(p.titulo) && DE_A_PARES.test(sinTildes(detalle)) ? 2 : 1;
         const cant = fija || s.cant || (armado ? 1 : Math.max(unidadesTitulo(p.titulo), par)), costo = Math.round(suma * cant);
-        return { prov: r[0].prov, detalle, unidad: Math.round(suma), cant, costo, duda: fija ? null : dudaDe(p, r[0].prov, detalle, costo, cant === 1 && !s.cant && !armado) };
+        const otro = fija ? null : diferencia(p.titulo, r[0].prov, detalle);
+        return { prov: r[0].prov, detalle, unidad: Math.round(suma), cant, costo, otro: !!otro, sugerido: otro && otro.hoja ? otraHoja(partes[0], otro) : null, duda: fija ? null : otro ? otro.texto : dudaDe(p, r[0].prov, detalle, costo, cant === 1 && !s.cant && !armado) };
     };
     return pubs.map(p => {
         const c = Object.hasOwn(correcciones, p.mla) ? correcciones[p.mla] : null;
@@ -143,6 +138,7 @@ function ganancia(p, costo, cargos) {
 function grupoDe(precio, x, g) {
     if (x.falta) return 'sin';
     if (!(precio > 0)) return 'sin';
+    if (x.otro) return 'otro';
     if (x.duda || (!x.manual && (precio < x.costo / 3 || precio > x.costo * 6))) return 'dudoso';
     if (precio < x.costo) return 'pierde';
     if (!g) return 'medir';
@@ -205,7 +201,7 @@ const guardarReglas = async (prov, reglas) => db.q(`insert into listas_costos (p
 const guardarCargos = async (c) => db.q(`insert into listas_costos (proveedor, reglas) values ('cargos', $1::jsonb)
     on conflict (proveedor) do update set reglas = excluded.reglas`, [JSON.stringify(validarCargos(c))]);
 
-const CAMPOS = ['mla', 'sku', 'titulo', 'precio', 'stock', 'grupo', 'prov', 'unidad', 'cant', 'costo', 'falta', 'detalle', 'comision', 'cuotas', 'envio', 'cargos', 'queda', 'minimo', 'duda', 'manual'];
+const CAMPOS = ['mla', 'sku', 'titulo', 'precio', 'stock', 'grupo', 'prov', 'unidad', 'cant', 'costo', 'falta', 'detalle', 'comision', 'cuotas', 'envio', 'cargos', 'queda', 'minimo', 'duda', 'manual', 'otro', 'sugerido'];
 async function listar(uid) {
     const [listas, pubs] = await Promise.all([
         db.q('select proveedor, archivo, subida, filas, reglas, cambio from listas_costos'),

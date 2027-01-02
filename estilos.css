@@ -1012,3 +1012,4 @@ tbody tr:hover {
 .corr-listo { color: #86efac; }
 @media (max-width: 760px) { .corr { grid-template-columns: minmax(0, 1fr); } .ini-raros .ini-botones { grid-column: 1 / -1; } }
 .ini-raros .ini-ojo { color: #fcd34d; }
+.co-prov .co-corregir { margin-left: 0; text-align: left; }
